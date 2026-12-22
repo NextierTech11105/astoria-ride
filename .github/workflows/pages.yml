@@ -3,6 +3,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  schedule:
+    - cron: "27 * * * *"
+concurrency:
+  group: astoria-pages
+  cancel-in-progress: true
 permissions:
   contents: read
   pages: write
@@ -19,9 +24,19 @@ jobs:
         run: |
           [[ "$TOKEN" =~ ^pk\.[a-zA-Z0-9_.-]+$ ]]
           mkdir site
-          cp index.html site/
+          cp index.html scene.js blocks.js route.js story.js city.js avatar.js wire.js site/
           sed "s/__MAPBOX_PUBLIC_TOKEN__/$TOKEN/" ride.js > site/ride.js
+          node --check site/blocks.js
+          node --check site/route.js
+          node --check site/story.js
+          node --check site/city.js
+          node --check site/avatar.js
+          node --check site/wire.js
+          node --check site/scene.js
           node --check site/ride.js
+          node --test story.test.cjs
+      - name: Refresh neighborhood topics and nearby weather
+        run: python3 pulse.py site/pulse.json
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
