@@ -43,9 +43,9 @@ sign.textContent=stops[0];
 function camera(){
   const aerial=view==="Aerial";
   const angle=bearing(distance)+({Left:-90,Right:90,Interior:-90,Front:0,Aerial:0})[view];
-  const pitch=aerial?54:81, altitude=aerial?135:13.5;
+  const pitch=aerial?36:view==="Front"?81:74, altitude=aerial?260:13.5;
   // Mapbox's center is the ground target, not the passenger's position.
-  const center=offset(point(distance),angle,altitude*Math.tan(pitch*rad));
+  const center=aerial?point(distance-63):offset(point(distance),angle,altitude*Math.tan(pitch*rad));
   const zoom=Math.log2(40075017*Math.cos(center[1]*rad)*innerHeight*1.5*Math.cos(pitch*rad)/(512*altitude));
   return {center,zoom,bearing:angle,pitch};
 }
@@ -96,13 +96,112 @@ function scenery(){
       paint:{"fill-extrusion-color":["get","color"],"fill-extrusion-base":["get","base"],"fill-extrusion-height":["get","top"]}});
   }
 }
+function startSound(){
+  const toggle=$("sound");
+  function unavailable(error){
+    console.warn("Train audio unavailable",error);
+    toggle.hidden=true;
+    $("error").textContent="Sound unavailable in this browser. The ride will continue.";
+  }
+  let audio;
+  try{
+    audio=new (window.AudioContext || window.webkitAudioContext)();
+  }catch(error){
+    unavailable(error);
+    return;
+  }
+  // Unlock audio on the Ride press, before the first door animation awaits.
+  audio.resume().catch(unavailable);
+  const output=audio.createGain();
+  output.connect(audio.destination);
+  toggle.hidden=false;
+  toggle.onclick=()=>{
+    const on=toggle.getAttribute("aria-pressed")!=="true";
+    toggle.setAttribute("aria-pressed",String(on));
+    toggle.title=on?"Mute train sounds":"Unmute train sounds";
+    output.gain.setTargetAtTime(on?1:0,audio.currentTime,.012);
+    if(on && audio.state!=="running") audio.resume().catch(unavailable);
+  };
+
+  const noise=audio.createBuffer(1,audio.sampleRate*2,audio.sampleRate);
+  const samples=noise.getChannelData(0);
+  for(let i=0;i<samples.length;i++) samples[i]=Math.random()*2-1;
+  function voice(type,hz,start,end){
+    const volume=audio.createGain();
+    volume.gain.value=0;
+    volume.connect(output);
+    let source;
+    if(type==="noise"){
+      source=audio.createBufferSource();
+      source.buffer=noise;
+      source.loop=true;
+      const filter=audio.createBiquadFilter();
+      filter.type="bandpass";
+      filter.frequency.value=hz;
+      source.connect(filter).connect(volume);
+    }else{
+      source=audio.createOscillator();
+      source.type=type;
+      source.frequency.value=hz;
+      source.connect(volume);
+    }
+    source.start(start);
+    source.stop(end);
+    return {level:volume.gain,pitch:source.frequency};
+  }
+  function hit(time,type,hz,peak,length,attack=.008){
+    const {level}=voice(type,hz,time,time+length);
+    level.setValueAtTime(0,time);
+    level.linearRampToValueAtTime(peak,time+attack);
+    level.exponentialRampToValueAtTime(.0001,time+length);
+  }
+  // Give the audio thread time to receive both the new nodes and their envelopes.
+  const cue=()=>audio.currentTime+.03;
+  return {
+    doors(closing){
+      const now=cue();
+      if(closing){
+        hit(now,"sine",880,.16,.75);
+        hit(now+.32,"sine",660,.16,.92);
+      }
+      hit(now,"noise",closing?1350:1900,.28,1.2,.12);
+      hit(now,"noise",330,.32,1.25,.64);
+      hit(now+1.2,"noise",190,.9,.23);
+      hit(now+1.2,"sine",95,.12,.16);
+    },
+    roll(length,seconds){
+      const now=cue(), end=now+seconds;
+      // The train eases by cosine distance, so its speed follows a sine curve.
+      const speed=Float32Array.from({length:65},(_,i)=>Math.sin(Math.PI*i/64));
+      const motor=voice("triangle",70,now,end);
+      motor.pitch.setValueCurveAtTime(speed.map(v=>70+165*v),now,seconds);
+      motor.level.setValueCurveAtTime(speed.map(v=>.065*v),now,seconds);
+      voice("noise",155,now,end).level.setValueCurveAtTime(speed,now,seconds);
+      voice("noise",780,now,end).level.setValueCurveAtTime(speed.map(v=>.18*v),now,seconds);
+      // Schedule paired wheel strikes on the audio clock, independent of rendering FPS.
+      for(let d=9;d<length;d+=18){
+        const at=now+seconds*Math.acos(1-2*d/length)/Math.PI;
+        hit(at,"noise",390,.85,.14);
+        hit(at+.078,"noise",580,.55,.11);
+      }
+      hit(end-2.4,"sine",1070,.022,2.4,1.5);
+      hit(end-1.4,"noise",2100,.22,1.4,.55);
+    },
+    finish(){
+      toggle.hidden=true;
+      audio.close().catch(error=>console.warn("Unable to close train audio",error));
+    }
+  };
+}
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-function travel(i){
+function travel(i,sound){
   const start=platforms[i-1], length=platforms[i]-start;
+  const duration=length*22+3000;
+  sound?.roll(length,duration/1000);
   return new Promise(resolve=>{
     const begin=performance.now();
     function frame(now){
-      const t=Math.min(1,Math.max(0,(now-begin)/(length*22+3000)));
+      const t=Math.min(1,Math.max(0,(now-begin)/duration));
       distance=start+length*(.5-.5*Math.cos(Math.PI*t));
       const arriving=distance>start+length/2;
       const delta=distance-(arriving?platforms[i]:start);
@@ -118,17 +217,21 @@ function travel(i){
 }
 async function depart(){
   ride.hidden=true;
+  const sound=startSound();
   for(let i=1;i<stops.length;i++){
     $("phase").textContent="Doors closing";
     document.body.classList.add("closed");
+    sound?.doors(true);
     await wait(1500);
     $("phase").textContent="Next stop · Southbound";
     $("station").textContent=stops[i];
-    await travel(i);
+    await travel(i,sound);
     document.body.classList.remove("closed");
+    sound?.doors(false);
     $("phase").textContent="Now at";
     if(i<stops.length-1) await wait(3200);
   }
+  if(sound) setTimeout(()=>sound.finish(),1500);
   $("phase").textContent="Transfer available";
   ride.className="transfer";
   ride.textContent="TRANSFER TO THE 7";
@@ -144,17 +247,11 @@ async function depart(){
 ride.disabled=true;
 try{
   mapboxgl.accessToken="__MAPBOX_PUBLIC_TOKEN__";
-  map=new mapboxgl.Map({container:"map",style:"mapbox://styles/mapbox/satellite-streets-v12",
+  map=new mapboxgl.Map({container:"map",style:"mapbox://styles/mapbox/satellite-v9",
     interactive:false,maxPitch:85,antialias:true,...camera()});
   map.on("error",()=>{$("error").textContent="Map data unavailable. Check your connection and reload.";});
   map.on("load",()=>{
-    for(const layer of map.getStyle().layers){
-      if(layer.type==="symbol") map.setLayoutProperty(layer.id,"visibility","none");
-    }
     map.setFog({color:"#dde6ec","high-color":"#88b9e7","space-color":"#90bfea","star-intensity":0});
-    map.addLayer({id:"buildings",type:"fill-extrusion",source:"composite","source-layer":"building",
-      filter:["==","extrude","true"],paint:{"fill-extrusion-height":["get","height"],
-        "fill-extrusion-base":["get","min_height"],"fill-extrusion-color":["interpolate",["linear"],["get","height"],0,"#d9c6ae",16,"#b48169",42,"#a0b3be"]}});
     scenery();
     draw();
     ride.onclick=depart;
