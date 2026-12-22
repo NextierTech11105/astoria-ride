@@ -1,0 +1,28 @@
+name: Publish Astoria Ride
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble game with the public Mapbox browser token
+        env:
+          TOKEN: ${{ vars.MAPBOX_PUBLIC_TOKEN }}
+        run: |
+          [[ "$TOKEN" =~ ^pk\.[a-zA-Z0-9_.-]+$ ]]
+          mkdir site
+          cp index.html site/
+          sed "s/__MAPBOX_PUBLIC_TOKEN__/$TOKEN/" ride.js > site/ride.js
+          node --check site/ride.js
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - uses: actions/deploy-pages@v4

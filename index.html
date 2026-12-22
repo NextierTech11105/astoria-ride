@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Astoria • Ride the N</title>
+<link rel="stylesheet" href="https://api.mapbox.com/mapbox-gl-js/v3.10.0/mapbox-gl.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#adc9d9;color:white;font:600 16px Arial,sans-serif;overflow:hidden}
+#map,#car,#glass,#doors{position:absolute;inset:0}
+#car{pointer-events:none;overflow:hidden;--steel:linear-gradient(90deg,#545858,#dbdedc 18%,#888e90 42%,#bfc0bb 69%,#676e71)}
+#glass{inset:11% 5% 14%;border-radius:5vh;box-shadow:0 0 0 8px #181d20,0 0 0 11px #676a6b,0 0 0 15px #c5c6c0,0 0 0 100vmax #878a87,inset 0 0 32px #16253188;background:linear-gradient(117deg,#ebffff26 21%,transparent 21% 64%,#fff1 64% 68%,transparent 68%)}
+#car:before,#car:after{content:"";position:absolute;z-index:2;top:0;bottom:0;width:1.6%;background:var(--steel);box-shadow:2px 0 6px #0006;left:1%}
+#car:after{left:auto;right:1%}
+#doors{inset:10% 5% 13%;display:flex;overflow:hidden;border-radius:5vh}
+#doors i{width:50%;border:1.5vh solid #a7abaa;border-bottom-width:12vh;box-shadow:inset 0 0 0 6px #212729,0 0 0 3px #202020;background:linear-gradient(115deg,#d6ebf51f,transparent);transition:transform 1.25s ease-in-out;transform:translateX(-98%)}
+#doors i+i{transform:translateX(98%)}
+.closed #doors i{transform:none}
+#sign{position:absolute;left:17%;top:43%;background:#101418;border-top:3px solid white;padding:.45em .7em;box-shadow:0 3px 5px #0005;font-size:clamp(16px,2.5vw,38px);white-space:nowrap}
+#sign:before{content:"";position:absolute;top:-40vh;bottom:-40vh;left:12%;width:12px;background:#283e39;z-index:-1}
+#bench{display:none;position:absolute;bottom:0;left:4%;right:4%;height:30%;border-radius:30px 30px 0 0;background:repeating-linear-gradient(90deg,transparent 0 19.5%,#174361 20%),linear-gradient(#78b5d4,#347ba2 55%,#8ec4de 60%,#28678a 90%,#444 91%)}
+[data-view="Interior"] #glass{inset:20% 15% 33%}
+[data-view="Interior"] #bench{display:block}
+[data-view="Interior"] #doors{inset:19% 15% 32%}
+[data-view="Aerial"] #car,[data-view="Front"] #doors,[data-view="Front"] #sign,[data-view="Right"] #doors,[data-view="Right"] #sign{display:none}
+[data-view="Front"] #glass{inset:8% 4% 21%;border-radius:2vh}
+header,nav,button{background:#11171c;color:white;border:0;font:inherit}
+header,nav,#ride{position:absolute;left:50%;transform:translateX(-50%);box-shadow:0 4px 14px #0005;white-space:nowrap}
+header{display:flex;align-items:center;gap:12px;top:2%;padding:9px 20px 9px 12px;border-radius:5px;border-top:3px solid #fff;font-size:clamp(16px,3vw,25px)}
+b{display:inline-grid;place-items:center;background:#ffcf14;color:#121416;border-radius:50%;width:1.65em;height:1.65em;font-weight:900}
+small{display:block;font-size:10px;letter-spacing:1.5px;text-transform:uppercase;color:#ffc918;margin-bottom:2px}
+button{cursor:pointer}
+nav{bottom:max(40px,5%);display:flex;border-radius:30px;padding:4px}
+nav button{font-size:clamp(12px,2vw,15px);padding:10px min(2.5vw,20px);border-radius:24px}
+nav button[aria-pressed=true],#ride{background:#ffce16;color:#111}
+#ride{bottom:max(108px,19%);padding:18px 26px;border-radius:8px;font-size:clamp(18px,4vw,26px);font-weight:900;letter-spacing:.02em}
+#ride.transfer{background:#8626a9;color:white}
+#error{position:absolute;top:20%;width:100%;text-align:center;background:#751f14}
+.mapboxgl-ctrl-bottom-left,.mapboxgl-ctrl-bottom-right{z-index:5}
+</style>
+</head>
+<body data-view="Left">
+<div id="map"></div>
+<div id="car" aria-hidden="true">
+  <div id="sign"></div><div id="glass"></div>
+  <div id="doors"><i></i><i></i></div><div id="bench"></div>
+</div>
+<header aria-live="polite"><b>N</b><div><small id="phase">Southbound · Queens</small><span id="station">Astoria–Ditmars Blvd</span></div></header>
+<button id="ride">RIDE THE N TRAIN</button>
+<nav aria-label="Camera"></nav>
+<div id="error" role="alert"></div>
+<script src="https://api.mapbox.com/mapbox-gl-js/v3.10.0/mapbox-gl.js"></script>
+<script src="ride.js"></script>
+</body>
+</html>
