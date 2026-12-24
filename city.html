@@ -119,10 +119,14 @@ a.tool{display:grid;place-items:center;text-decoration:none;color:#111;backgroun
 import * as THREE from "three";
 import {GLTFLoader} from "three/addons/GLTFLoader.js";
 Object.assign(window,{THREE,GLTFLoader});
+// A dropped file on a weak signal is asked for again, under a new address so no cache can repeat the failure.
+const load=(name,tries=4)=>new Promise((ok,no)=>{
+  const s=document.createElement("script"); s.src=`open/${name}.js${tries<4?"?try="+(5-tries):""}`; s.onload=ok;
+  s.onerror=()=>{ s.remove(); if(tries<2) no(new Error(name+".js did not load")); else setTimeout(()=>load(name,tries-1).then(ok,no),500*(5-tries)); };
+  document.head.append(s);
+});
 try{
-  for(const name of ["tiles","world","subway","metro","art","people","cars","post","gta","open"]) await new Promise((ok,no)=>{
-    const s=document.createElement("script"); s.src=`open/${name}.js`; s.onload=ok; s.onerror=()=>no(new Error(name+".js did not load")); document.head.append(s);
-  });
+  for(const name of ["tiles","world","subway","metro","art","people","cars","post","gta","open"]) await load(name);
 }catch(error){ console.error(error); const p=document.getElementById("problem"); p.hidden=false; p.textContent="The city didn't load. Check your connection and refresh."; }
 </script>
 </body>

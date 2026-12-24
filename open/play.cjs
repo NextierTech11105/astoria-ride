@@ -1,14 +1,24 @@
 "use strict";
 // Plays Open City by script and reports PASS or FAIL. Needs `npm i playwright` somewhere node can find it.
-//   node open/play.cjs http://localhost:8765/      a local copy (python -m http.server 8765), or the live site
+//   node open/play.cjs                 plays this folder; it serves the files itself
+//   node open/play.cjs <address>       plays a published site
 //   --window   opens a real window on the real graphics card and measures the frame rate
 //   --phone    phone size, touch controls and the phone's lighter picture
 //   --shots    saves pictures where you run it
-const {chromium}=require("playwright");
-const base=(process.argv[2]||"http://localhost:8765/").replace(/\/?$/,"/"), shots=process.argv.includes("--shots"), windowed=process.argv.includes("--window"), phone=process.argv.includes("--phone");
+const {chromium}=require("playwright"), http=require("node:http"), fs=require("node:fs"), path=require("node:path");
+const site=process.argv.slice(2).find(a=>/^https?:/.test(a)), shots=process.argv.includes("--shots"), windowed=process.argv.includes("--window"), phone=process.argv.includes("--phone");
 let failed=0;
 const check=(name,ok,detail="")=>{ if(!ok) failed++; console.log(`${ok?"PASS":"FAIL"}  ${name}${detail?"  ("+detail+")":""}`); };
+const TYPES={".html":"text/html",".js":"text/javascript",".json":"application/json",".webmanifest":"application/manifest+json",".glb":"model/gltf-binary",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg"};
+const serve=()=>new Promise(done=>{
+  const root=path.join(__dirname,"..")+path.sep, server=http.createServer((ask,reply)=>{
+    const file=path.join(root,decodeURIComponent(new URL(ask.url,"http://here").pathname));
+    fs.readFile(file.startsWith(root)?file:"",(error,data)=>{ reply.writeHead(error?404:200,{"content-type":TYPES[path.extname(file)]||"application/octet-stream"}); reply.end(data); });
+  });
+  server.listen(0,"127.0.0.1",()=>done(`http://localhost:${server.address().port}/`));
+});
 (async()=>{
+  const base=(site||await serve()).replace(/\/?$/,"/"); console.log("Playing "+base);
   const options={headless:!windowed,args:["--ignore-gpu-blocklist",...(process.env.SOFT_GPU?["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]:[])],...(process.env.CHROME?{executablePath:process.env.CHROME}:{})};
   const browser=await chromium.launch(options), context=await browser.newContext({viewport:phone?{width:390,height:844}:{width:1100,height:640},hasTouch:phone,isMobile:phone,serviceWorkers:"block"}), page=await context.newPage(), errors=[];
   page.on("pageerror",e=>errors.push(e.message)); page.on("console",m=>{ if(m.type()==="error" && !/404/.test(m.text())) errors.push(m.text().slice(0,200)); });

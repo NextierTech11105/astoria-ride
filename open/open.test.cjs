@@ -50,3 +50,17 @@ test("every station has a train to catch",()=>{
 test("track grades stay rideable",()=>{
   for(const track of TRACKS) for(let s=0;s<track.length;s+=20) assert.ok(Math.abs(spot(track,s+20)[1]-spot(track,s)[1])<4.5,`${track.r} at ${s}`);
 });
+test("still fits the first-person ride: same save, stops and cast",()=>{
+  // index.html and city.html hand one rider back and forth. If this fails, bring RIDE_SAVE, N_STOPS or LEADS in open.js into line.
+  const city=read("open.js"), main=read("../game/main.js"), data=read("../game/data.js"), cast=JSON.parse(read("../assets/cast.json"));
+  const save=city.match(/RIDE_SAVE="([^"]+)"/)[1], mine=JSON.parse(city.match(/N_STOPS=(\[[^\]]+\])/)[1]), leads=Object.fromEntries([...city.match(/LEADS=\{([^}]+)\}/)[1].matchAll(/(\w+):"(\w+)"/g)].map(m=>[m[1],m[2]]));
+  assert.ok(main.includes(`SAVE="${save}"`),"the ride saves under another name");
+  assert.match(main,/JSON\.stringify\(\{role:G\.role,stop:G\.stop,start:G\.start,S:/,"the ride's save has another shape");
+  const from=data.indexOf("STOPS=["), theirs=[...data.slice(from,data.indexOf("\n];",from)).matchAll(/\bid:"(\w+)[NS]"/g)].map(m=>m[1]);
+  assert.deepEqual(mine,theirs,"the ride's stops changed");
+  for(const id of mine) assert.ok(STATIONS[id],"no such station in the city: "+id);
+  const roles=[...data.slice(data.indexOf("ROLES={")).matchAll(/^  (\w+):\{name:/gm)].map(m=>m[1]);
+  assert.deepEqual(Object.keys(leads).sort(),roles.sort(),"the ride's riders changed");
+  for(const id of Object.values(leads)) assert.ok(cast.people.includes(id),"no such character: "+id);
+  for(const clip of ["idle","phone","look","talk","walk","run","sit"]) assert.ok(cast.clips.includes(clip),"no such movement: "+clip);
+});
