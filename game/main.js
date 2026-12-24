@@ -1,4 +1,4 @@
-// Astoria Ride: a first-person ride on the N. The train never moves; the world slides past it.
+// SubQUEST: a first-person ride on the N. The train never moves; the world slides past it.
 import * as THREE from "three";
 import {makeEnv,makeMaterials,clamp,lerp} from "./gfx.js";
 import {buildTrain,halfWidthAt,doorNear,TRAIN_END,CAR} from "./car.js";

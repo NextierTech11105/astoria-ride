@@ -1,6 +1,6 @@
 # Credits
 
-Astoria Ride is an original game. It is not connected to the MTA or to any game studio.
+SubQUEST is an original game. It is not connected to the MTA or to any game studio.
 
 - 3D riders and their animations: Microsoft Rocketbox Avatar Library. Copyright (c) Microsoft Corporation. MIT License.
 - 3D engine: three.js. Copyright (c) 2010-2024 three.js authors. MIT License.

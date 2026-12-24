@@ -1,6 +1,6 @@
 {
- "name": "Astoria Ride",
- "short_name": "Astoria Ride",
+ "name": "SubQUEST",
+ "short_name": "SubQUEST",
  "description": "Ride the N from Astoria to Coney Island in first person. Pick who you are, get off for jobs, and make it to the last stop.",
  "start_url": "./",
  "scope": "./",
