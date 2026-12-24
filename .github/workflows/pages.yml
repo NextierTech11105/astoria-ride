@@ -18,17 +18,23 @@ jobs:
     environment: github-pages
     steps:
       - uses: actions/checkout@v4
-      - name: Assemble game with the public Mapbox browser token
+      - name: Assemble the first-person game
+        run: |
+          mkdir site
+          cp index.html manifest.webmanifest CREDITS.md site/
+          cp -r game assets vendor icons site/
+          sed "s/__BUILD__/${GITHUB_SHA::12}/" sw.js > site/sw.js
+          grep -q "${GITHUB_SHA::12}" site/sw.js
+          for f in site/game/*.js; do cp "$f" "/tmp/$(basename "$f" .js).mjs" && node --check "/tmp/$(basename "$f" .js).mjs"; done
+          node --check site/sw.js
+          node -e 'const c=require("./site/assets/cast.json"),fs=require("fs");for(const n of c.people) fs.accessSync(`site/assets/people/${n}.glb`);for(const n of c.clips) fs.accessSync(`site/assets/anim/${n}.glb`);JSON.parse(fs.readFileSync("site/manifest.webmanifest","utf8"));'
+      - name: Assemble the earlier aerial ride with the public Mapbox browser token
         env:
           TOKEN: ${{ vars.MAPBOX_PUBLIC_TOKEN }}
         run: |
           [[ "$TOKEN" =~ ^pk\.[a-zA-Z0-9_.-]+$ ]]
-          mkdir site
-          cp index.html scene.js blocks.js route.js story.js city.js avatar.js wire.js site/
-          cp city.html tiles.js world.js subway.js metro.js art.js check.js site/
+          cp classic.html scene.js blocks.js route.js story.js city.js avatar.js wire.js site/
           sed "s/__MAPBOX_PUBLIC_TOKEN__/$TOKEN/" ride.js > site/ride.js
-          sed "s/__MAPBOX_PUBLIC_TOKEN__/$TOKEN/" open.js > site/open.js
-          for file in tiles world subway metro art open check; do node --check site/$file.js; done
           node --check site/blocks.js
           node --check site/route.js
           node --check site/story.js
@@ -37,7 +43,18 @@ jobs:
           node --check site/wire.js
           node --check site/scene.js
           node --check site/ride.js
-          node --test story.test.cjs open.test.cjs
+          node --test story.test.cjs
+      - name: Assemble Open City with the public Mapbox browser token
+        env:
+          TOKEN: ${{ vars.MAPBOX_PUBLIC_TOKEN }}
+        run: |
+          [[ "$TOKEN" =~ ^pk\.[a-zA-Z0-9_.-]+$ ]]
+          cp city.html site/
+          cp -r open site/open
+          rm -f site/open/*.cjs site/open/*.md site/open/*.patch
+          sed "s/__MAPBOX_PUBLIC_TOKEN__/$TOKEN/" open/open.js > site/open/open.js
+          for f in site/open/*.js; do node --check "$f"; done
+          node --test open/open.test.cjs
       - name: Refresh neighborhood topics and nearby weather
         run: python3 pulse.py site/pulse.json
       - uses: actions/upload-pages-artifact@v3

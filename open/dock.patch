@@ -1,0 +1,68 @@
+diff --git a/CREDITS.md b/CREDITS.md
+index acf9c41..384349f 100644
+--- a/CREDITS.md
++++ b/CREDITS.md
+@@ -5,6 +5,8 @@ Astoria Ride is an original game. It is not connected to the MTA or to any game
+ - 3D riders and their animations: Microsoft Rocketbox Avatar Library. Copyright (c) Microsoft Corporation. MIT License.
+ - 3D engine: three.js. Copyright (c) 2010-2024 three.js authors. MIT License.
+ - Crime counts: NYC Open Data, NYPD Complaint Data Current (5uac-w243).
++- Open City streets and buildings: Mapbox and OpenStreetMap contributors.
++- Open City subway lines and stations: MTA GTFS and the MTA station list.
+ 
+ ## MIT License
+ 
+diff --git a/game/main.js b/game/main.js
+index 809de34..bd9f4c1 100644
+--- a/game/main.js
++++ b/game/main.js
+@@ -327,6 +327,8 @@ function buyCoffee(){
+   else if(S.health>=100) toast("You're wired enough already.");
+   else give({cash:-3,health:25});
+ }
++// Up the stairs to Open City (city.html). The ride is saved first, and any N stop in the city leads back to it.
++function goUp(){save();document.exitPointerLock?.();location.href=`city.html?stop=${STOPS[G.stop].id.slice(0,-1)}`;}
+ 
+ // ---------- where the player can stand ----------
+ const trainHere=()=>Math.abs(train.group.position.z)<.02;
+@@ -695,6 +697,7 @@ function resolveAct(){
+       if(see(tx,tz,J.m.type==="catch"?1.7:2.1,0)>=0) act={id:"job",label:jobVerb(J.m),fn:()=>doMission(J)};
+     }
+     if(!act&&!(J&&J.st==="open"&&J.m.type==="buy")&&see(4.6,14.2,2.0,0)>=0) act={id:"coffee",label:"Coffee · $3",fn:buyCoffee};
++    if(!act&&!window.Capacitor&&G.stop<LAST&&Math.hypot(P.x-5.25,P.z+26.3)<2.1) act={id:"street",label:"Go up to the street",hold:.7,fn:goUp};
+   }
+   if(!act&&P.zone==="train"&&G.ev&&G.ev.on&&EV[G.ev.type].act) act=EV[G.ev.type].act(G.ev,see);
+   if(!act&&P.zone==="train"&&!P.seat&&G.role!=="commuter"&&(G.phase==="ride"||G.phase==="dwell")){
+@@ -864,7 +867,7 @@ function buildMenu(){
+   const sel=$("boardAt");
+   for(const i of [0,6,11,15,18]){const o=document.createElement("option");o.value=i;o.textContent=`${STOPS[i].name} · ${i?LAST-i+" stops to go":"the whole line, 27 stops"}`;sel.append(o);}
+   $("startBtn").onclick=()=>{sound.start();goFull();newGame(G.role,+sel.value);};
+-  if(window.Capacitor) $("classicLink").remove();
++  if(window.Capacitor){$("classicLink").remove();$("cityLink").remove();}
+   $("againBtn").onclick=showMenu;
+   const line=$("line");for(let i=0;i<STOPS.length;i++) line.append(document.createElement("i"));
+ }
+diff --git a/index.html b/index.html
+index 3c92835..68c1927 100644
+--- a/index.html
++++ b/index.html
+@@ -256,6 +256,7 @@ body.touch #phone{top:10px;bottom:10px;right:calc(10px + env(safe-area-inset-rig
+     <div class="row">
+       <button class="go" id="startBtn">Step on the train</button>
+       <button class="go alt hide" id="contBtn"></button>
++      <a class="go alt" id="cityLink" href="city.html" style="text-decoration:none">Walk the whole city</a>
+     </div>
+     <p class="fine">Trouble numbers: NYPD complaints on subway property, NYC Open Data. Weather and neighborhood topics refresh hourly. People models: Microsoft Rocketbox, MIT license. A fan game with its own art. Not connected to the MTA. <a id="classicLink" href="classic.html">Play the earlier aerial ride</a></p>
+   </div>
+diff --git a/sw.js b/sw.js
+index b1dc5bf..fc77fc5 100644
+--- a/sw.js
++++ b/sw.js
+@@ -26,7 +26,7 @@ self.addEventListener("activate",e=>{
+ self.addEventListener("fetch",e=>{
+   const r=e.request;if(r.method!=="GET") return;
+   const u=new URL(r.url);if(u.origin!==location.origin) return;
+-  if(u.pathname.endsWith("pulse.json")||u.pathname.endsWith("classic.html")) return;   // always from the network
++  if(u.pathname.endsWith("pulse.json")||u.pathname.endsWith("classic.html")||u.pathname.includes("/open/")) return;   // always from the network
+   const page=r.mode==="navigate";
+   if(page){
+     if(!(u.pathname.endsWith("/")||u.pathname.endsWith("/index.html"))) return;   // only the game page is kept for offline

@@ -19,7 +19,7 @@ function speckle(rect,n,w,h,...colors){ for(let i=0;i<n;i++) rect(colors[i%color
 
 // Each facade has a second, black texture that holds only its lit windows.
 function facade(kind){
-  const S=512, lights=[];
+  const S=512, lights=[], panes=[];
   const map=paint(S,S,(c,rect)=>{
     rect(kind===3?"#c9d6de":"#ffffff",0,0,S,S);
     if(kind===0) for(let y=0;y<S;y+=6) for(let x=(y%12?-8:0);x<S;x+=16) rect(rnd()<.5?"#e9dcd4":rnd()<.5?"#d9c8bf":"#fff7f0",x,y,15,5);
@@ -31,8 +31,9 @@ function facade(kind){
         const g=c.createLinearGradient(X,Y,X+60,Y+128);
         g.addColorStop(0,["#a9cbe0","#86aac4","#c5dcea"][Math.floor(rnd()*3)]); g.addColorStop(1,"#48657c");
         c.fillStyle=g; c.fillRect(X+3,Y+5,122,98);
+        panes.push([X+3,Y+5,122,98]);
         rect("#5d7180",X+3,Y+104,122,20); rect("#eef4f7",X,Y,3,128); rect("#e0e8ec",X+62,Y,2,128);
-        if(rnd()<.55) lights.push([X+5,Y+7,120,94]);
+        if(rnd()<.26) lights.push([X+5,Y+7,120,94]);
         continue;
       }
       const wide=kind===1?74:62, x=X+(128-wide)/2, y=Y+24, tall=80;
@@ -41,7 +42,7 @@ function facade(kind){
       rect("#f7efe2",x-8,y+tall,wide+16,8);
       const g=c.createLinearGradient(x,y,x+20,y+tall);
       g.addColorStop(0,"#9dbccd"); g.addColorStop(.45,"#4b6476"); g.addColorStop(1,"#1d2a36");
-      c.fillStyle=g; c.fillRect(x,y,wide,tall);
+      c.fillStyle=g; c.fillRect(x,y,wide,tall); panes.push([x,y,wide,tall]);
       if(rnd()<.6) rect("#efe6d3cc",x,y,wide,14+rnd()*34);
       rect("#23272b",x+wide/2-2,y,4,tall); rect("#23272b",x,y+tall/2-2,wide,4);
       if(rnd()<.5) lights.push([x+2,y+2,wide-4,tall-4]);
@@ -52,8 +53,11 @@ function facade(kind){
       }
     }
   });
+  // Green is roughness, blue is metalness: glass mirrors the sky, masonry doesn't.
+  const gloss=paint(S,S,(c,rect)=>{ rect("#00e600",0,0,S,S); for(const p of panes) rect("#0018c8",...p); }), bump=paint(S,S,(c,rect)=>{ rect("#c8c8c8",0,0,S,S); if(kind===0) for(let y=0;y<S;y+=6) rect("#a0a0a0",0,y+5,S,1); for(const p of panes) rect("#202020",...p); });
+  gloss.colorSpace=bump.colorSpace=T.NoColorSpace;
   const lit=paint(S,S,(c,rect)=>{ rect("#000",0,0,S,S); for(const l of lights) rect(["#ffcf87","#ffe0ad","#ffb765","#dfe9ff"][Math.floor(rnd()*4)],...l); });
-  return {map,lit};
+  return {map,lit,gloss,bump};
 }
 const SHOPS=[["DELI & GRILL","#c8262c","#fff"],["PIZZA","#0b7a3b","#fff"],["LAUNDROMAT","#1857a8","#fff"],["COFFEE","#3b2518","#ffe6bf"],
   ["PHARMACY","#0a8f8f","#fff"],["99¢ PLUS","#ffcf1a","#b3121a"],["BARBER","#14161b","#fff"],["NAILS & SPA","#ea5b8c","#fff"]];
@@ -227,7 +231,7 @@ function crowdParts(){
   addShape(leg,new T.CapsuleGeometry(.075,.62,2,6),0,-.42,0,1,1,1,[.16,.19,.26]); addShape(leg,SMOOTH,0,-.83,-.05,.07,.05,.13,[.08,.08,.09]);
   return {body:geometry(body),skin:geometry(skin),leg:geometry(leg)};
 }
-function streetParts(){
+function streetParts(light){
   const car=mesh(), W=[1,1,1], black=[.07,.08,.09], glass=[.13,.18,.23];
   block(car,0,.32,0,1.82,.52,4.6,0,W); block(car,0,.84,-1.55,1.74,.12,1.3,0,W); block(car,0,.84,1.75,1.74,.14,.95,0,W);
   block(car,0,.84,.18,1.62,.50,2.45,0,glass); block(car,0,1.34,.24,1.46,.07,1.75,0,W);
@@ -235,14 +239,14 @@ function streetParts(){
   for(const e of [-1,1]) for(const z of [-1.42,1.42]){ addShape(car,TUBE,e*.86,.34,z,.34,.2,.34,black,0,Math.PI/2); addShape(car,TUBE,e*.95,.34,z,.17,.04,.17,[.7,.71,.73],0,Math.PI/2); }
   const beam=mesh(); for(const e of [-1,1]){ block(beam,e*.66,.6,-2.31,.34,.13,.03,0,[1,.97,.84]); block(beam,e*.68,.64,2.31,.32,.13,.03,0,[1,.08,.05]); }
   const tree=mesh(); addShape(tree,TUBE,0,1.6,0,.13,3.2,.13,[.36,.29,.23]);
-  for(let i=0;i<13;i++){ const a=i*2.4, r=i?.5+(i%4)*.34:0, y=3.7+(i*.61)%2.3, s=.62+((i*7)%5)*.09, l=.72+(y-3.7)*.16; addShape(tree,BALL,Math.cos(a)*r,y,Math.sin(a)*r,s,s*.8,s,[l,l,l*.9],i,a,.55); }
+  for(let i=0;i<(light?6:9);i++){ const a=i*2.4, r=i?.5+(i%4)*.34:0, y=3.7+(i*.61)%2.3, s=(light?1.0:.78)+((i*7)%5)*.09, l=.72+(y-3.7)*.16; addShape(tree,BALL,Math.cos(a)*r,y,Math.sin(a)*r,s,s*.8,s,[l,l,l*.9],i,a,.55); }
   for(const a of [.4,2.5,4.4]) addShape(tree,TUBE,Math.cos(a)*.42,3.3,Math.sin(a)*.42,.05,1.5,.05,[.36,.29,.23],Math.sin(a)*.6,-Math.cos(a)*.6);
   const lamp=mesh(); addShape(lamp,TUBE,0,3.6,0,.07,7.2,.07,[.24,.28,.27]); block(lamp,0,7.05,-1.1,.08,.08,2.3,0,[.24,.28,.27]); block(lamp,0,0,0,.35,.7,.35,0,[.20,.24,.23]);
   const bulb=mesh(); block(bulb,0,6.94,-2.1,.3,.09,.7,0,[1,.86,.58]);
   const pole=mesh(); addShape(pole,TUBE,0,2.7,0,.08,5.4,.08,[.25,.30,.27]); block(pole,-2,5.2,0,4,.08,.08,0,[.25,.30,.27]);
   block(pole,-3.4,4.5,0,.36,1.05,.3,0,[.93,.70,.08]); block(pole,.0,2.2,-.22,.4,.42,.2,0,[.12,.13,.14]);
   const hydrant=mesh(); addShape(hydrant,TUBE,0,.35,0,.13,.7,.13,[.16,.17,.18]); addShape(hydrant,SMOOTH,0,.72,0,.15,.12,.15,[.75,.76,.76]);
-  const bags=mesh(); for(const [x,z,s] of [[0,0,.42],[.6,.2,.36],[-.5,.3,.38],[.15,.65,.33]]) addShape(bags,BALL,x,s*.7,z,s,s*.8,s,[.07,.07,.08],0,0,.5);
+  const bags=mesh(); for(const [x,z,k] of [[0,0,.40],[.78,.10,.34],[-.70,.16,.36]]){ addShape(bags,SMOOTH,x,k*.62,z,k*1.05,k*.72,k*.95,[.055,.055,.065],0,0,.16); addShape(bags,new T.ConeGeometry(1,1,7),x,k*1.42,z,k*.22,k*.42,k*.22,[.09,.09,.10]); }
   return {car,beam,tree,lamp,bulb,signal:pole,hydrant,bags};
 }
 function entranceModel(name,routes,elevated){
