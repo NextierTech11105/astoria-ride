@@ -140,7 +140,7 @@ const BRIDGES=[
   {name:"Brooklyn Bridge",ends:[[-74.00066,40.70913],[-73.99201,40.70229]],middle:[-73.9969,40.7061],span:486,deck:30,tower:80,stone:true},
   {name:"Manhattan Bridge",ends:[[-73.99441,40.71443],[-73.98625,40.69981]],middle:[-73.9908,40.7075],span:448,deck:41,tower:98,color:0x3f77a8},
   {name:"Williamsburg Bridge",ends:[[-73.98426,40.71713],[-73.96050,40.71028]],middle:[-73.9722,40.7135],span:488,deck:41,tower:95,color:0x8b9396},
-  {name:"Queensboro Bridge",ends:[[-73.96300,40.76030],[-73.94000,40.75070]],middle:[-73.9545,40.7568],span:620,deck:40,tower:100,color:0xa99c84}
+  {name:"Queensboro Bridge",ends:[[-73.96300,40.76030],[-73.94171,40.75142]],middle:[-73.9545,40.7568],span:620,deck:40,tower:100,color:0xa99c84}
 ].map(b=>{
   const a=toXZ(b.ends[0]), c=toXZ(b.ends[1]), n=toXZ(b.middle), dx=c[0]-a[0], dz=c[1]-a[1];
   const t=((n[0]-a[0])*dx+(n[1]-a[1])*dz)/(dx*dx+dz*dz), m=[a[0]+dx*t,a[1]+dz*t], long=Math.hypot(dx,dz);
@@ -263,7 +263,7 @@ function newWorld(){
     for(let pass=0;pass<3;pass++){
       let moved=false;
       for(const wall of at("wall",x,z)){
-        if(wall.top<y+.5) continue; // walking over a roof on a bridge
+        if(y>2.5 || wall.top<y+.5) continue; // only bridge decks are this high; buildings pass beneath
         const hit=distanceTo(wall,x,z);
         const side=(x-wall.ax)*wall.nx+(z-wall.az)*wall.nz;
         if(hit.d>=radius) continue;

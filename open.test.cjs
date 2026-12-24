@@ -28,7 +28,7 @@ test("walls stop a walker from either side",()=>{
   w.put(tile,"wall",0,0,10,0,1.2,{tile,ax:0,az:0,bx:10,bz:0,nx:0,nz:-1,top:9});
   assert.ok(Math.abs(w.collide(5,-.1,.42).z+.42)<1e-6);
   assert.ok(w.collide(5,.1,.42).z<-.4);
-  assert.equal(w.collide(5,-.1,.42,20).z,-.1);
+  assert.equal(w.collide(5,-.1,.42,4).z,-.1);
 });
 test("bridges climb from the street and come back down",()=>{
   for(const b of BRIDGES){
