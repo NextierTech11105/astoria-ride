@@ -1,5 +1,5 @@
 "use strict";
-// Plays Open City by script and reports PASS or FAIL. Needs `npm i playwright` somewhere node can find it.
+// Plays Open City by script and reports PASS or FAIL. Needs `npm i playwright` somewhere node can find it, and Chrome.
 //   node open/play.cjs                 plays this folder; it serves the files itself
 //   node open/play.cjs <address>       plays a published site
 //   --window   opens a real window on the real graphics card and measures the frame rate
@@ -19,8 +19,10 @@ const serve=()=>new Promise(done=>{
 });
 (async()=>{
   const base=(site||await serve()).replace(/\/?$/,"/"); console.log("Playing "+base);
-  const options={headless:!windowed,args:["--ignore-gpu-blocklist",...(process.env.SOFT_GPU?["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]:[])],...(process.env.CHROME?{executablePath:process.env.CHROME}:{})};
-  const browser=await chromium.launch(options), context=await browser.newContext({viewport:phone?{width:390,height:844}:{width:1100,height:640},hasTouch:phone,isMobile:phone,serviceWorkers:"block"}), page=await context.newPage(), errors=[];
+  const options={headless:!windowed,args:["--ignore-gpu-blocklist",...(process.env.SOFT_GPU?["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]:[])]};
+  // The Chrome already on this machine; Playwright's own browser if there is none.
+  const browser=process.env.CHROME?await chromium.launch({...options,executablePath:process.env.CHROME}):await chromium.launch({...options,channel:"chrome"}).catch(()=>chromium.launch(options));
+  const context=await browser.newContext({viewport:phone?{width:390,height:844}:{width:1100,height:640},hasTouch:phone,isMobile:phone,serviceWorkers:"block"}), page=await context.newPage(), errors=[];
   page.on("pageerror",e=>errors.push(e.message)); page.on("console",m=>{ if(m.type()==="error" && !/404/.test(m.text())) errors.push(m.text().slice(0,200)); });
   const shot=async name=>{ if(shots){ await page.evaluate(()=>{ document.getElementById("toast").classList.remove("on"); __city.draw(); }); await page.screenshot({path:`open-city-${name}.jpg`,type:"jpeg",quality:85}); } };
   // Frames drawn in five seconds of ordinary play.

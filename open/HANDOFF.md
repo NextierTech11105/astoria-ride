@@ -21,13 +21,13 @@ Let the review agents land first and see `main` green. Then:
 ```bash
 git fetch origin
 git worktree add ../open-city origin/claude/open-city
-(cd .. && npm i --no-save playwright && npx playwright install chromium)   # one folder up, so both checkouts find it
+npm i --no-save --prefix .. playwright      # one folder up, so both checkouts find it
 cd ../open-city
 node open/play.cjs --window --shots
 node open/play.cjs --window --phone
 ```
 
-**Expect:** 14 PASS lines, one SKIP (the stairs, joined in step 3), then `ALL PASSED`. The script serves the folder itself.
+**Expect:** 14 PASS lines, one SKIP (the stairs, joined in step 3), then `ALL PASSED`. The script serves the folder itself and drives the Chrome already on this laptop. With no Chrome installed, run `node ../node_modules/playwright/cli.js install chromium` once.
 
 This run is the first time the city is drawn with real Mapbox buildings on a real graphics card. Open the four `open-city-*.jpg` pictures and look at them.
 
@@ -104,7 +104,7 @@ Each map tile is one billed request. Mapbox gives [200,000 a month free, then $0
 | 5 minutes of driving, desktop | 21 more |
 | 8 subway stops with one bridge crossing, desktop | 58 more |
 
-That session is 137 requests: about 1,450 of them a month are free, and each one after that costs about 3.4 cents. **At 10,000 such sessions a month the bill is about $290.** Set a usage alert before any ad money goes in.
+That session is 137 requests: about 1,460 of them a month are free, and each one after that costs about 3.4 cents. **At 10,000 such sessions a month the bill is about $290.** Set a usage alert before any ad money goes in.
 
 ---
 
