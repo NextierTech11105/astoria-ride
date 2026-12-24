@@ -23,21 +23,29 @@ let fetchTile=async(zoom,x,y)=>{
 };
 const LAYERS={near:["building","road","water","landuse"],far:["building"],ground:["road","water","landuse"]}, RANK={near:0,ground:1,far:2};
 const shown=new Map(), waiting=[];
-let building=null, tileTrouble=0;
+let building=null, tileTrouble=0, quietUntil=0, surfacing=false;
 const focus={x:0,z:0};
+// Every tile is a billed Mapbox request and none of them show from a tunnel. Underground the game loads only the
+// blocks over a platform you are standing on, and the whole view a minute before a train reaches daylight.
+function sight(){
+  if(!under || surfacing || !train) return "all";
+  if(mode==="station") return "near";
+  for(let d=0;d<=1400;d+=70) if(spot(train.track,clamp(train.s(train.u+d),0,train.track.length))[1]>=-2.6) return "all";
+  return "none";
+}
 function wantTiles(){
-  const want=[];
+  const want=[], seen=sight();
   const [nx,nz]=tileAt(focus.x,focus.z,15), size=tileSpan(15);
-  for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){
+  if(seen!=="none") for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){
     const [x,z]=tileCorner(nx+i,nz+j,15);
     const away=Math.hypot(clamp(focus.x,x,x+size)-focus.x,clamp(focus.z,z,z+size)-focus.z);
     if(away<(phone?430:620)) want.push([15,nx+i,nz+j,away,"near"]);
   }
   const [fx,fz]=tileAt(focus.x,focus.z,13);
-  for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) want.push([13,fx+i,fz+j,900+Math.abs(i)+Math.abs(j),"ground"]);
+  if(seen==="all") for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) want.push([13,fx+i,fz+j,900+Math.abs(i)+Math.abs(j),"ground"]);
   // The wide zooms leave most buildings out, so the skyline comes from full tiles, towers only.
   const ring=thin?1:phone?2:3;
-  for(let i=-ring;i<=ring;i++) for(let j=-ring;j<=ring;j++) want.push([15,nx+i,nz+j,2000+Math.hypot(i,j),"far"]);
+  if(seen==="all") for(let i=-ring;i<=ring;i++) for(let j=-ring;j<=ring;j++) want.push([15,nx+i,nz+j,2000+Math.hypot(i,j),"far"]);
   want.sort((a,b)=>a[3]-b[3]);
   waiting.length=0;
   for(const [zoom,x,y,,kind] of want){
@@ -51,6 +59,7 @@ function wantTiles(){
     const away=Math.hypot(clamp(focus.x,x,x+span)-focus.x,clamp(focus.z,z,z+span)-focus.z);
     if(away>{near:1050,far:phone?2600:3600,ground:5200}[t.kind]) forget(t);
   }
+  if(performance.now()<quietUntil) return;
   let busy=[...shown.values()].filter(t=>t.state==="loading").length;
   while(busy<4 && waiting.length){ load(waiting.shift()); busy++; }
 }
@@ -60,13 +69,19 @@ async function load(t){
     const data=await fetchTile(t.zoom,t.x,t.y);
     if(!shown.has(t.id)) return;
     t.layers=data?decodeTile(data,LAYERS[t.kind]):{};
-    t.state="decoded"; tileTrouble=0;
+    t.state="decoded"; tileTrouble=quietUntil=0;
   }catch(error){
+    // Failures come in rounds of up to four; each round waits twice as long as the last, up to half a minute.
+    const now=performance.now();
     console.warn(error);
-    t.state="failed"; t.retry=performance.now()+4000;
-    if(++tileTrouble===6) problem("The map isn't loading. Check your connection; the city will keep trying.");
+    t.state="failed"; t.tries=(t.tries||0)+1; t.retry=now+Math.min(60000,2000*2**t.tries);
+    if(now<quietUntil) return;
+    quietUntil=now+Math.min(30000,1000*2**tileTrouble++);
+    if(tileTrouble>2) problem(/ 40[13]$/.test(error.message)?"Mapbox refused the map key for this address.":"The map isn't loading. Check your connection; the city will keep trying.");
   }
 }
+document.addEventListener("visibilitychange",()=>{ frames=slow=0; last=performance.now(); }); // a tab in the background is not a slow machine
+addEventListener("online",()=>{ tileTrouble=quietUntil=0; for(const t of shown.values()) t.retry=0; });
 function problem(text){ $("problem").textContent=text; $("problem").hidden=false; setTimeout(()=>{$("problem").hidden=true;},7000); }
 const tileReady=(x,z)=>shown.get("15/"+tileAt(x,z,15).join("/"))?.state==="ready";
 function buildSome(budget){
@@ -400,12 +415,12 @@ const COATS=[0x1b2230,0xa33b32,0x3f6b8c,0xe0a43a,0x5b6b4a,0xd8d3c8,0x27506b,0x8a
 let herds, propSpot={x:1e9,z:1e9}, propTiles=0;
 function startHerds(){
   const s=streetParts(phone), c=crowdParts(), train=subwayCar(), n=phone?.45:1;
-  const vertex=new T.MeshLambertMaterial({vertexColors:true}), cap=k=>Math.round(k*n);
+  const vertex=new T.MeshLambertMaterial({vertexColors:true}), leaves=leafMaterial(), cap=k=>Math.round(k*n);
   const g=o=>geometry(o);
   const soft=paint(128,128,ctx=>{ const f=ctx.createRadialGradient(64,64,8,64,64,64); f.addColorStop(0,"rgba(0,0,0,.72)"); f.addColorStop(.55,"rgba(0,0,0,.42)"); f.addColorStop(1,"rgba(0,0,0,0)"); ctx.fillStyle=f; ctx.fillRect(0,0,128,128); },false);
   herds={
     shade:new Herd(new T.PlaneGeometry(1,1).rotateX(-Math.PI/2),new T.MeshBasicMaterial({map:soft,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2}),phone?90:220,scene,false),
-    parked:new Herd(g(s.car),mats.carPaint,cap(420),streets,false), tree:new Herd(g(s.tree),vertex,cap(420),streets), lamp:new Herd(g(s.lamp),vertex,cap(170),streets),
+    parked:new Herd(g(s.car),mats.carPaint,cap(420),streets,false), trunk:new Herd(g(s.trunk),vertex,cap(420),streets), tree:new Herd(g(s.crown),leaves,cap(200),streets), treeFar:new Herd(g(s.crownFar),leaves,cap(420),streets,false), lamp:new Herd(g(s.lamp),vertex,cap(170),streets),
     bulb:new Herd(g(s.bulb),mats.bulb,cap(170),streets,false), signal:new Herd(g(s.signal),vertex,cap(110),streets), hydrant:new Herd(g(s.hydrant),vertex,cap(50),streets), bags:new Herd(g(s.bags),vertex,cap(60),streets),
     signalLight:new Herd(new T.SphereGeometry(.12,8,6),new T.MeshBasicMaterial(),cap(110)*2,streets,false),
     car:new Herd(g(s.car),mats.carPaint,60,streets), beam:new Herd(g(s.beam),mats.glow,60,streets,false),
@@ -421,17 +436,17 @@ function placeProps(){
   for(let x=P.x-R;x<=P.x+R+world.CELL;x+=world.CELL) for(let z=P.z-R;z<=P.z+R+world.CELL;z+=world.CELL)
     for(const p of world.at("prop",x,z)){ const d=Math.hypot(p.x-P.x,p.z-P.z); if(d<R) found.push([d,p]); }
   found.sort((a,b)=>a[0]-b[0]);
-  for(const k of ["parked","tree","lamp","bulb","signal","hydrant","bags"]) herds[k].clear();
+  for(const k of ["parked","trunk","tree","treeFar","lamp","bulb","signal","hydrant","bags"]) herds[k].clear();
   lights.length=0;
   closeCars.length=0;
   for(const [d,p] of found){
-    if(p.kind==="car"){ if(p.taken) continue; if(d<(phone?26:48)) closeCars.push(p); else herds.parked.add(p.x,0,p.z,p.angle,paintOf(p.seed)); }
-    else if(p.kind==="tree") herds.tree.add(p.x,0,p.z,p.angle,LEAF[Math.floor(p.seed*89)%LEAF.length],.72+p.seed*.5);
+    if(p.kind==="car"){ if(p.taken) continue; if(d<(phone?26:40)) closeCars.push(p); else herds.parked.add(p.x,0,p.z,p.angle,paintOf(p.seed)); }
+    else if(p.kind==="tree"){ const tall=.78+p.seed*.5; herds.trunk.add(p.x,0,p.z,p.angle,0xffffff,tall); herds[d<(phone?45:80) && herds.tree.n<herds.tree.max?"tree":"treeFar"].add(p.x,0,p.z,p.angle,LEAF[Math.floor(p.seed*89)%LEAF.length],tall); }
     else if(p.kind==="lamp"){ herds.lamp.add(p.x,0,p.z,p.angle); herds.bulb.add(p.x,0,p.z,p.angle); }
     else if(p.kind==="signal"){ herds.signal.add(p.x,0,p.z,p.angle); lights.push(p); }
     else herds[p.kind].add(p.x,0,p.z,p.angle);
   }
-  for(const k of ["parked","tree","lamp","bulb","signal","hydrant","bags"]) herds[k].done();
+  for(const k of ["parked","trunk","tree","treeFar","lamp","bulb","signal","hydrant","bags"]) herds[k].done();
 }
 const lights=[], closeCars=[];
 // Avenue directions share one phase, cross streets the other. Manhattan's grid leans 29 degrees.
@@ -497,7 +512,7 @@ function traffic(dt){
 const strollable=e=>!e.gone && !FAST.has(e.cls) && e.cls!=="service" && e.len>4 && !(e.bridge && e.cls!=="path" && e.cls!=="pedestrian");
 const SEATED=new T.Vector3(1.05,.56,1.05);
 function putPerson(x,y,z,angle,look,phase,stride,seated=false,fall=0){
-  const tall=.92+look%7*.022, near=Math.hypot(x-camera.position.x,z-camera.position.z)<(phone?26:42), id=near && folk.pick(look);
+  const tall=.92+look%7*.022, near=Math.hypot(x-camera.position.x,z-camera.position.z)<(phone?26:34), id=near && folk.pick(look);
   if(id && folk.put(id,x,y,z,angle,seated?"sit":stride>1?"run":stride?"walk":["idle","phone","look","talk"][look%4],stride?phase:(look%97)/40+performance.now()/4000,undefined,0,fall,.97+look%5*.015)) return;
   herds.body.add(x,y-(seated ? .42 : 0),z,angle,COATS[look%COATS.length],tall); herds.skin.add(x,y-(seated ? .42 : 0),z,angle,SKINS[look%SKINS.length],tall);
   for(const e of [-1,1]) herds.leg.add(x+Math.cos(angle)*e*.1,y+(seated ? .47 : .9)*tall,z+Math.sin(angle)*e*.1,angle,0xffffff,seated?SEATED:tall,seated?1.45:Math.sin(phase)*e*stride);
@@ -812,13 +827,19 @@ async function dropAt(x,z,name,swoop=true){
   const ticket=++landing;
   G.car=null; G.cops.length=G.officers.length=0;
   train=trip=null; platformCrowd=[]; riders=[];
-  if(!swoop) await fade(true);
+  // The map loads around the player, so move there while the screen is dark.
+  if(!swoop){ await fade(true); P.x=x; P.z=z; P.y=0; }
   focus.x=x; focus.z=z; wantTiles();
   if(swoop){ orbit={x,z,name}; mode="air"; controls(); }
   const began=performance.now();
+  let warned=false;
   while(!tileReady(x,z)){
     if(ticket!==landing) return;
-    if(performance.now()-began>25000){ problem("This block didn't load. Try again or pick another place."); await fade(false); return; }
+    if(!warned && performance.now()-began>25000){
+      // Nothing to stand on yet: wait in the air and drop in once the block arrives.
+      warned=true; problem("This block is slow to load. You'll drop in as soon as it's here.");
+      if(!swoop){ swoop=true; orbit={x,z,name}; mode="air"; controls(); await fade(false); }
+    }
     await new Promise(r=>setTimeout(r,80));
   }
   if(ticket!==landing) return;
@@ -875,9 +896,10 @@ const goUp=()=>climbOut(trip.id);
 async function climbOut(id){
   const s=STATIONS[id];
   await fade(true);
-  focus.x=s.x; focus.z=s.z; wantTiles();
   const began=performance.now(), ticket=++landing;
+  surfacing=true; focus.x=s.x; focus.z=s.z; wantTiles();
   while(!tileReady(s.x,s.z) && performance.now()-began<20000) await new Promise(r=>setTimeout(r,60));
+  surfacing=false;
   if(ticket!==landing) return;
   for(let i=0;i<4;i++) updateStructures(null);
   const door=kiosks.get(id)||doorway(s.x,s.z);
@@ -1174,7 +1196,7 @@ function advance(dt,now){
   if(started && mode!=="air" && !dropping && !G.busted){ police(dt); runJob(dt); }
 }
 function tick(now){
-  const raw=Math.min(.25,(now-last)/1000||.016), dt=Math.min(.05,raw); last=now;
+  const raw=(now-last)/1000||.016, dt=Math.min(.05,raw); last=now;
   advance(dt,now);
   if(mode!=="air"){ focus.x=P.x; focus.z=P.z; }
   else { focus.x=orbit.x; focus.z=orbit.z; }
@@ -1183,10 +1205,10 @@ function tick(now){
   render(now,dt);
   sound?.tick(dt); hud(now);
   // Trade resolution for smoothness on slower phones.
-  frames++; slow+=raw;
+  frames++; slow+=Math.min(2,raw);
   if(slow>4){
     const fps=frames/slow; frames=slow=0;
-    if(fps<27 && mode!=="air" && !document.hidden){
+    if(fps<(phone?27:36) && mode!=="air" && !document.hidden){
       const r=renderer.getPixelRatio();
       if(r>1) renderer.setPixelRatio(Math.max(1,r*.8)); else if(finish) finish=null; else if(r>.85) renderer.setPixelRatio(.8); else if(shadows){ shadows=false; sun.castShadow=false; } else if(!thin){ thin=true; propSpot.x=1e9; }
       fit();
@@ -1194,7 +1216,7 @@ function tick(now){
   }
 }
 function render(now,dt){
-  setUnder(); aim(dt,now);
+  setUnder(); aim(dt,now); WIND.value=now/1000;
   herds.shade.clear();
   if(!under){ placeProps(); traffic(dt); } else garage.begin();
   people(dt); drawTrains(now,dt); herds.shade.done();

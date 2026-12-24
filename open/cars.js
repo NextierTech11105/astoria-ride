@@ -76,6 +76,8 @@ class Garage{
     this.sets={};
     for(const [name,{shape,extra}] of Object.entries(FLEET)){ const m=carModel(SHAPES[shape||name],extra); this.sets[name]=Object.fromEntries(["paint","trim","glass","light"].map(k=>[k,new Herd(m[k],this[k],max,parent,k!=="light")])); }
     this.each(h=>{ h.mesh.renderOrder=10; });
+    // The body alone throws the shadow; wheels and glass sit inside it.
+    for(const s of Object.values(this.sets)) s.trim.mesh.castShadow=s.glass.mesh.castShadow=false;
   }
   each(run){ for(const s of Object.values(this.sets)) for(const h of Object.values(s)) run(h); }
   reflect(env){ for(const m of [this.paint,this.glass,this.trim]){ m.envMap=env; m.needsUpdate=true; } }

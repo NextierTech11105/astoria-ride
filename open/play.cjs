@@ -1,22 +1,30 @@
 "use strict";
 // Plays Open City by script and reports PASS or FAIL. Needs `npm i playwright` somewhere node can find it.
-//   node open/play.cjs http://localhost:8765/      a local copy, or the live site
-//   node open/play.cjs <url> --shots               also saves pictures next to where you run it
+//   node open/play.cjs http://localhost:8765/      a local copy (python -m http.server 8765), or the live site
+//   --window   opens a real window on the real graphics card and measures the frame rate
+//   --phone    phone size, touch controls and the phone's lighter picture
+//   --shots    saves pictures where you run it
 const {chromium}=require("playwright");
-const base=(process.argv[2]||"http://localhost:8765/").replace(/\/?$/,"/"), shots=process.argv.includes("--shots");
+const base=(process.argv[2]||"http://localhost:8765/").replace(/\/?$/,"/"), shots=process.argv.includes("--shots"), windowed=process.argv.includes("--window"), phone=process.argv.includes("--phone");
 let failed=0;
 const check=(name,ok,detail="")=>{ if(!ok) failed++; console.log(`${ok?"PASS":"FAIL"}  ${name}${detail?"  ("+detail+")":""}`); };
 (async()=>{
-  const options={args:["--ignore-gpu-blocklist",...(process.env.SOFT_GPU?["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]:[])],...(process.env.CHROME?{executablePath:process.env.CHROME}:{})};
-  const browser=await chromium.launch(options), context=await browser.newContext({viewport:{width:1100,height:640},serviceWorkers:"block"}), page=await context.newPage(), errors=[];
+  const options={headless:!windowed,args:["--ignore-gpu-blocklist",...(process.env.SOFT_GPU?["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]:[])],...(process.env.CHROME?{executablePath:process.env.CHROME}:{})};
+  const browser=await chromium.launch(options), context=await browser.newContext({viewport:phone?{width:390,height:844}:{width:1100,height:640},hasTouch:phone,isMobile:phone,serviceWorkers:"block"}), page=await context.newPage(), errors=[];
   page.on("pageerror",e=>errors.push(e.message)); page.on("console",m=>{ if(m.type()==="error" && !/404/.test(m.text())) errors.push(m.text().slice(0,200)); });
   const shot=async name=>{ if(shots){ await page.evaluate(()=>{ document.getElementById("toast").classList.remove("on"); __city.draw(); }); await page.screenshot({path:`open-city-${name}.jpg`,type:"jpeg",quality:85}); } };
+  // Frames drawn in five seconds of ordinary play.
+  const smooth=async where=>{
+    if(!windowed) return;
+    const fps=await page.evaluate(async()=>{ __city.hold(false); await new Promise(done=>setTimeout(done,1000)); let n=0; const end=performance.now()+5000; await new Promise(done=>{ const count=()=>{ n++; if(performance.now()<end) requestAnimationFrame(count); else done(); }; requestAnimationFrame(count); }); __city.hold(true); return n/5; });
+    check(`${where} runs at 30 frames a second or better`,fps>=30,Math.round(fps)+" fps");
+  };
   await page.goto(base+"city.html?at=Times%20Square"); await page.waitForFunction(()=>window.__city && __city.people>=2,null,{timeout:120000});
   await page.evaluate(()=>__city.hold(true));
   check("the map loads and builds",await page.evaluate(()=>__city.load())===0);
   await page.waitForFunction(()=>!document.getElementById("start").disabled,null,{timeout:60000}); await page.click("#start");
   await page.waitForTimeout(500); await page.evaluate(async()=>{ await __city.load(); __city.step(5); await __city.load(); });
-  check("drops onto the street",await page.evaluate(()=>__city.mode)==="walk"); await shot("street");
+  check("drops onto the street",await page.evaluate(()=>__city.mode)==="walk"); await shot("street"); await smooth("the street");
 
   const walked=await page.evaluate(()=>{
     const c=__city, p=c.nearestCar(), r=c.road(p.x,p.z), side=-Math.sign((r.x-p.x)*Math.cos(p.angle)+(r.z-p.z)*Math.sin(p.angle))||1;
@@ -32,7 +40,7 @@ const check=(name,ok,detail="")=>{ if(!ok) failed++; console.log(`${ok?"PASS":"F
       c.step(1/30); if(c.mode!=="drive") break; top=Math.max(top,k.v); deep=Math.max(deep,c.overlap()); }
     for(const q of ["w","a","d"]) c.press(q,false); return {type:c.G.car?.type,deep,top};
   });
-  check("takes a car and drives 30 seconds",!!drive.type && drive.top>8,`${drive.type}, top ${Math.round(drive.top*2.237)} mph`); check("never sinks into a parked car",drive.deep<.35,`${(drive.deep||0).toFixed(2)} m`); await shot("drive");
+  check("takes a car and drives 30 seconds",!!drive.type && drive.top>8,`${drive.type}, top ${Math.round(drive.top*2.237)} mph`); check("never sinks into a parked car",drive.deep<.35,`${(drive.deep||0).toFixed(2)} m`); await shot("drive"); await smooth("driving");
   const job=await page.evaluate(()=>{ const c=__city, before=c.G.cash; c.G.tried=0; c.job(); if(!c.G.job) return "no job offered"; const pay=c.G.job.pay; c.G.job.at={x:c.P.x+3,z:c.P.z}; if(c.G.car) c.G.car.v=0; c.step(.2); return c.G.cash===before+pay && !c.G.job?"":"cash did not change"; });
   check("a job pays out",!job,job);
   const bust=await page.evaluate(()=>{ const c=__city, k=c.G.car; c.crime(2); k.v=0; c.G.cops[0]={x:k.x-Math.sin(k.a)*5,y:k.y,z:k.z+Math.cos(k.a)*5,a:k.a,v:0,way:null,i:0,think:0,stuck:0}; let t=0; for(;t<8 && !c.G.busted;t+=.1){ if(c.G.car) c.G.car.v=0; c.step(.1); } return c.G.busted?t:0; });
@@ -43,7 +51,7 @@ const check=(name,ok,detail="")=>{ if(!ok) failed++; console.log(`${ok?"PASS":"F
     const c=__city; c.crime(2.4); c.step(.3); const hot=c.stars; await c.down("R16",0); const cold=c.stars; let t=0; while(c.train.state!=="open" && t++<60) c.step(1); c.step(2); c.board(); const on=c.mode; t=0;
     const first=c.train.stop.id; while((c.train.stop.id===first || c.train.state!=="open") && t++<240) c.step(1); c.step(2); const next=c.train.stop.id; c.alight(); return {hot,cold,on,moved:next!==first,off:c.mode};
   });
-  check("the subway shakes the police",ride.hot>0 && ride.cold===0,`${ride.hot} stars to ${ride.cold}`); check("rides a real train one stop",ride.on==="ride" && ride.moved && ride.off==="station"); await shot("platform");
+  check("the subway shakes the police",ride.hot>0 && ride.cold===0,`${ride.hot} stars to ${ride.cold}`); check("rides a real train one stop",ride.on==="ride" && ride.moved && ride.off==="station"); await shot("platform"); await smooth("the platform");
 
   const docked=await (await page.request.get(base+"index.html")).text();
   if(!/id="cityLink"/.test(docked)) console.log("SKIP  stairs between the ride and the city: open/dock.patch is not applied yet");

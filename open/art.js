@@ -231,6 +231,46 @@ function crowdParts(){
   addShape(leg,new T.CapsuleGeometry(.075,.62,2,6),0,-.42,0,1,1,1,[.16,.19,.26]); addShape(leg,SMOOTH,0,-.83,-.05,.07,.05,.13,[.08,.08,.09]);
   return {body:geometry(body),skin:geometry(skin),leg:geometry(leg)};
 }
+// Trees: a trunk, and a crown of cards that each show a spray of leaves. The spray is grey so every tree tints its own.
+const WIND={value:0};
+function leafMaterial(){
+  const map=paint(256,256,c=>{
+    for(let i=0;i<250;i++){
+      const a=hash(i,41)*Math.PI*2, r=Math.sqrt(hash(i,42))*106, l=12+hash(i,43)*9, w=l*(.5+hash(i,44)*.25), g=Math.round(168+hash(i,45)*40+i*.18);
+      c.save(); c.translate(128+Math.cos(a)*r,128+Math.sin(a)*r); c.rotate(hash(i,46)*Math.PI*2);
+      c.fillStyle=`rgb(${g},${g},${Math.round(g*.9)})`; c.beginPath(); c.moveTo(-l,0); c.quadraticCurveTo(0,-w,l,0); c.quadraticCurveTo(0,w,-l,0); c.fill();
+      c.strokeStyle="rgba(0,0,0,.2)"; c.beginPath(); c.moveTo(-l,0); c.lineTo(l*.8,0); c.stroke(); c.restore();
+    }
+  },false);
+  const m=new T.MeshLambertMaterial({map,alphaTest:.4,side:T.DoubleSide,vertexColors:true});
+  m.onBeforeCompile=s=>{
+    s.uniforms.wind=WIND;
+    s.vertexShader="uniform float wind;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\ntransformed.xz+=vec2(sin(wind*1.3+instanceMatrix[3].x+position.y*1.7),cos(wind+instanceMatrix[3].z+position.x*1.3))*.045;");
+    // Both faces of a card take the light that the outside of the crown would.
+    s.fragmentShader=s.fragmentShader.replace("#include <normal_fragment_begin>",T.ShaderChunk.normal_fragment_begin.replace("gl_FrontFacing ? 1.0 : - 1.0","1.0"))
+      // A card seen edge-on is a spike, so it steps aside for the cards behind it.
+      .replace("#include <alphatest_fragment>","#include <alphatest_fragment>\nif(abs(dot(normalize(cross(dFdx(vViewPosition),dFdy(vViewPosition))),normalize(vViewPosition)))<.34) discard;");
+  };
+  return m;
+}
+function leafCrown(clumps,each,size){
+  const m=mesh(), turn=new T.Quaternion(), e=new T.Euler(), v=new T.Vector3();
+  for(let b=0;b<clumps;b++){
+    const way=b*2.4+.6, out=b?1.0+hash(b,31)*.65:0, bx=Math.cos(way)*out, bz=Math.sin(way)*out, by=b?4.0+(b*.618%1)*1.9:5.7, wide=1.0+hash(b,32)*.4;
+    for(let i=0;i<each;i++){
+      const up=1-2*(i+.5)/each, r=Math.sqrt(1-up*up), a=i*2.39996+b, x=bx+Math.cos(a)*r*wide*.8, y=by+up*wide*.65, z=bz+Math.sin(a)*r*wide*.8, s=size*(.8+hash(i,b+7)*.45)/2, k=m.xyz.length/3;
+      turn.setFromEuler(e.set((hash(i,b+11)-.5)*1.9,a+hash(i,b+13)*1.5,hash(i,b+17)*6.28,"YXZ"));
+      for(const [p,q] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+        v.set(p*s,q*s,0).applyQuaternion(turn); v.x+=x; v.y+=y; v.z+=z; m.xyz.push(v.x,v.y,v.z); m.uv.push((p+1)/2,(q+1)/2);
+        // Darker low down and deep inside, brighter toward the top.
+        const deep=Math.min(1,Math.hypot(v.x,(v.y-4.9)*.9,v.z)/2.4), l=(.52+.48*deep)*Math.min(1.25,.74+(v.y-3)*.14); m.rgb.push(l,l,l);
+        v.y-=4.6; v.normalize(); v.y+=.3; v.normalize(); m.nor.push(v.x,v.y,v.z);
+      }
+      m.index.push(k,k+1,k+2,k,k+2,k+3);
+    }
+  }
+  return m;
+}
 function streetParts(light){
   const car=mesh(), W=[1,1,1], black=[.07,.08,.09], glass=[.13,.18,.23];
   block(car,0,.32,0,1.82,.52,4.6,0,W); block(car,0,.84,-1.55,1.74,.12,1.3,0,W); block(car,0,.84,1.75,1.74,.14,.95,0,W);
@@ -238,16 +278,16 @@ function streetParts(light){
   for(const z of [-.62,.28,1.02]) for(const e of [-1,1]) block(car,e*.8,.84,z,.06,.5,.08,0,W);
   for(const e of [-1,1]) for(const z of [-1.42,1.42]){ addShape(car,TUBE,e*.86,.34,z,.34,.2,.34,black,0,Math.PI/2); addShape(car,TUBE,e*.95,.34,z,.17,.04,.17,[.7,.71,.73],0,Math.PI/2); }
   const beam=mesh(); for(const e of [-1,1]){ block(beam,e*.66,.6,-2.31,.34,.13,.03,0,[1,.97,.84]); block(beam,e*.68,.64,2.31,.32,.13,.03,0,[1,.08,.05]); }
-  const tree=mesh(); addShape(tree,TUBE,0,1.6,0,.13,3.2,.13,[.36,.29,.23]);
-  for(let i=0;i<(light?6:9);i++){ const a=i*2.4, r=i?.5+(i%4)*.34:0, y=3.7+(i*.61)%2.3, s=(light?1.0:.78)+((i*7)%5)*.09, l=.72+(y-3.7)*.16; addShape(tree,BALL,Math.cos(a)*r,y,Math.sin(a)*r,s,s*.8,s,[l,l,l*.9],i,a,.55); }
-  for(const a of [.4,2.5,4.4]) addShape(tree,TUBE,Math.cos(a)*.42,3.3,Math.sin(a)*.42,.05,1.5,.05,[.36,.29,.23],Math.sin(a)*.6,-Math.cos(a)*.6);
+  const bark=[.27,.23,.20], trunk=mesh(); addShape(trunk,new T.CylinderGeometry(.62,1,1,7),0,1.6,0,.15,3.3,.15,bark);
+  for(const [a,lean,long] of [[.4,.62,2.0],[2.5,.5,2.3],[4.4,.7,1.8],[5.6,.25,2.5]]) addShape(trunk,new T.CylinderGeometry(.45,1,1,5),Math.sin(a)*Math.sin(lean)*long/2,3.05+Math.cos(lean)*long/2,Math.cos(a)*Math.sin(lean)*long/2,.07,long,.07,bark,Math.cos(a)*lean,-Math.sin(a)*lean);
+  const crown=light?leafCrown(5,6,1.95):leafCrown(7,9,1.6), crownFar=leafCrown(4,5,2.35);
   const lamp=mesh(); addShape(lamp,TUBE,0,3.6,0,.07,7.2,.07,[.24,.28,.27]); block(lamp,0,7.05,-1.1,.08,.08,2.3,0,[.24,.28,.27]); block(lamp,0,0,0,.35,.7,.35,0,[.20,.24,.23]);
   const bulb=mesh(); block(bulb,0,6.94,-2.1,.3,.09,.7,0,[1,.86,.58]);
   const pole=mesh(); addShape(pole,TUBE,0,2.7,0,.08,5.4,.08,[.25,.30,.27]); block(pole,-2,5.2,0,4,.08,.08,0,[.25,.30,.27]);
   block(pole,-3.4,4.5,0,.36,1.05,.3,0,[.93,.70,.08]); block(pole,.0,2.2,-.22,.4,.42,.2,0,[.12,.13,.14]);
   const hydrant=mesh(); addShape(hydrant,TUBE,0,.35,0,.13,.7,.13,[.16,.17,.18]); addShape(hydrant,SMOOTH,0,.72,0,.15,.12,.15,[.75,.76,.76]);
   const bags=mesh(); for(const [x,z,k] of [[0,0,.40],[.78,.10,.34],[-.70,.16,.36]]){ addShape(bags,SMOOTH,x,k*.62,z,k*1.05,k*.72,k*.95,[.055,.055,.065],0,0,.16); addShape(bags,new T.ConeGeometry(1,1,7),x,k*1.42,z,k*.22,k*.42,k*.22,[.09,.09,.10]); }
-  return {car,beam,tree,lamp,bulb,signal:pole,hydrant,bags};
+  return {car,beam,trunk,crown,crownFar,lamp,bulb,signal:pole,hydrant,bags};
 }
 function entranceModel(name,routes,elevated){
   const g=new T.Group(), m=mesh(), green=[.08,.32,.21];
