@@ -124,7 +124,18 @@ const TIMES=[
   {name:"Night",top:0x050b1c,low:0x35406b,glow:0x5868a5,sun:0x8ea9e6,power:.65,dir:[.45,.7,-.35],up:0x5570a8,down:0x2c2a35,fill:1.7,fog:0x1f294a,haze:.00085,lit:1.5,expo:1.15,lamps:1},
   {name:"Day",top:0x2f7fd6,low:0xcfe6f7,glow:0xffffff,sun:0xfff3de,power:3.4,dir:[-.42,.82,.38],up:0xdcecff,down:0xa59b8d,fill:1.5,fog:0xc6dbea,haze:.00045,lit:0,expo:.92,lamps:0}
 ];
-let clock=0;
+let clock=0, minutes=SaveGame.read().minutes, keptAt=minutes; // the picture on screen, the game clock, and when it was last saved
+// A game hour passes every minute. Day, sunset and night follow the clock.
+function passTime(more){
+  minutes+=more;
+  if(SaveGame.lookAt(minutes)!==clock){ setTime(SaveGame.lookAt(minutes)); setUnder.done=false; }
+  if(minutes>keptAt+10) keepTime();
+}
+function keepTime(){ keptAt=minutes; SaveGame.update(w=>{ w.minutes=Math.max(w.minutes,minutes); }); }
+addEventListener("pagehide",()=>{ if(started) keepTime(); });
+document.addEventListener("visibilitychange",()=>{ if(started && document.hidden) keepTime(); });
+// The browser can bring this page back from memory with an old wallet. Start from the save instead.
+addEventListener("pageshow",e=>{ if(e.persisted) location.reload(); });
 function startScene(){
   renderer=new T.WebGLRenderer({canvas:$("view"),antialias:true,powerPreference:"high-performance"});
   renderer.setPixelRatio(Math.min(devicePixelRatio,phone?1.3:1.75));
@@ -165,7 +176,7 @@ function startScene(){
   mats=materials();
   const plain=new T.Mesh(new T.PlaneGeometry(16000,16000).rotateX(-Math.PI/2),mats.far);
   plain.renderOrder=0; plain.name="plain"; streets.add(plain);
-  setTime(0);
+  setTime(SaveGame.lookAt(minutes));
   addEventListener("resize",fit); fit();
 }
 function fit(){
@@ -187,7 +198,6 @@ function setTime(i){
   env?.dispose(); env=pmrem.fromScene(probe,0,1,9000); scene.environment=null;
   for(const m of [mats.water,mats.walls[3],mats.train,mats.carPaint]){ m.envMap=env.texture; m.needsUpdate=true; }
   for(const m of mats.walls){ m.envMap=env.texture; m.envMapIntensity=.9; } mats.road.envMap=env.texture; garage?.reflect(env.texture);
-  $("timeBtn").textContent=t.name;
 }
 function materials(){
   const ground=groundArt(), flat=(map,extra={})=>new T.MeshLambertMaterial({map,vertexColors:true,depthTest:false,depthWrite:false,...extra});
@@ -624,15 +634,17 @@ let mode="air", under=false, me, view="Chase", input={x:0,y:0,run:false,go:0}, d
 const LOOKS={skin:["#ffdfbc","#f3bb8d","#e69b6b","#c07b53","#905335","#573321","#a68add"],hair:["#19202c","#50352e","#934428","#e6b558","#dad8ce","#c65295","#348ab5"],
   jacket:["#12888f","#ef5b45","#f2b83c","#4f5fbf","#ec5c94","#41434b","#f0e5cc"],phones:["#ffd453","#6dfbe4","#fb7195","#faf8ee","#273346"]};
 // ---------- The first-person N train (index.html) ----------
-// Both games read one save. Walking up from a platform opens city.html?stop=R04; walking back down into any
+// Both games read one save, game/state.js: one wallet, one clock. Walking up from a platform opens city.html?stop=R04; walking back down into any
 // N stop moves the save there, so the ride's own "Keep riding" button picks it up.
-const RIDE_SAVE="astoria-ride-3d-v1", LEADS={commuter:"f17",hustler:"m18",cop:"m12"};
+const LEADS={commuter:"f17",hustler:"m18",cop:"m12"};
 const N_STOPS=["R01","R03","R04","R05","R06","R08","R09","R11","R13","R14","R15","R16","R17","R20","Q01","R31","R36","R41","N02","N03","N04","N05","N06","N07","N08","N09","N10","D43"];
-function savedRide(){ try{ const s=JSON.parse(localStorage.getItem(RIDE_SAVE)); return s && LEADS[s.role] && s.S?s:null; }catch(error){ console.warn("No ride save",error); return null; } }
+function savedRide(){ const {ride}=SaveGame.read(); return ride && LEADS[ride.role]?ride:null; }
 function boardRide(id){
   const stop=N_STOPS.indexOf(id), old=savedRide();
-  const save=old?{...old,stop,start:Math.min(old.start??stop,stop)}:{role:"hustler",stop,start:stop,S:{health:100,cash:5,heat:0,rep:0,items:[],done:[],late:0,jobs:0}};
-  try{ localStorage.setItem(RIDE_SAVE,JSON.stringify(save)); }catch(error){ console.warn("The ride will start from its menu",error); }
+  SaveGame.update(w=>{
+    w.minutes=Math.max(w.minutes,minutes); if(!old) w.cash=Math.max(w.cash,5);
+    w.ride=old?{...old,stop,start:Math.min(old.start,stop)}:{role:"hustler",stop,start:stop,S:{}};
+  });
   location.href="index.html";
 }
 function savedLook(){
@@ -960,13 +972,14 @@ function drive(){
 const jump=()=>{ if(mode==="walk" && !P.air){ P.vy=6.6; P.air=true; } };
 const VIEWS=["Chase","Cab","Inside"];
 $("viewBtn").onclick=()=>setView(VIEWS[(VIEWS.indexOf(view)+1)%3]);
-$("timeBtn").onclick=()=>{ setTime((clock+1)%3); setUnder.done=false; setUnder(); };
+$("timeBtn").onclick=()=>{ passTime(SaveGame.skipAhead(minutes)-minutes); setUnder(); hudAt=0; toast(TIMES[clock].name+" · "+SaveGame.clockText(minutes)); };
 $("jobBtn").onclick=newJob;
 $("soundBtn").onclick=()=>{ const on=$("soundBtn").getAttribute("aria-pressed")!=="true"; $("soundBtn").setAttribute("aria-pressed",String(on)); $("soundBtn").textContent=on?"Sound":"Muted"; sound?.mute(!on); };
 let hudAt=0;
 function hud(now){
   if(now<hudAt || !started) return;
   hudAt=now+160;
+  const time=SaveGame.clockText(minutes); if($("timeBtn").textContent!==time) $("timeBtn").textContent=time;
   const st=stars(); $("stars").textContent="★".repeat(st)+"☆".repeat(5-st); $("stars").classList.toggle("hot",st>0); $("cash").textContent="$"+G.cash.toLocaleString();
   const jb=G.job; $("jobBtn").textContent=jb?"Drop job":"Get a job"; $("job").hidden=!jb; if(jb){ const d=Math.hypot(jb.at.x-P.x,jb.at.z-P.z), l=Math.max(0,Math.ceil(jb.left)); $("job").textContent=`${jb.title} · ${jb.to.n} · ${(d/1609).toFixed(1)} mi · ${Math.floor(l/60)}:${String(l%60).padStart(2,"0")} · $${jb.pay}`; }
   const badge=$("badge");
@@ -1219,6 +1232,7 @@ function advance(dt,now){
   else if(mode==="drive"){ if(!G.busted) drive4(dt); }
   else if(mode==="station") onPlatform(dt);
   else if(mode==="ride") inTrain(dt);
+  if(started && mode!=="air") passTime(dt);
   if(started && mode!=="air" && !dropping && !G.busted){ police(dt); runJob(dt); }
 }
 function tick(now){
@@ -1280,7 +1294,7 @@ async function boot(){
 let scripted=0;
 window.__city={
   G,P,cars,walkers,STATIONS,N_STOPS,
-  get mode(){ return mode; }, get train(){ return train; }, get stars(){ return stars(); }, get eased(){ return eased; }, get people(){ return folk?.kinds.size||0; },
+  get mode(){ return mode; }, get train(){ return train; }, get stars(){ return stars(); }, get eased(){ return eased; }, get minutes(){ return minutes; }, get people(){ return folk?.kinds.size||0; },
   hold(on){ renderer.setAnimationLoop(on?null:tick); },
   press(key,on=true){ if(on) keys.add(key); else keys.delete(key); }, look(angle){ cam.yaw=angle; },
   // Runs the game forward without drawing it.

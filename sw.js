@@ -1,7 +1,7 @@
 // Keeps the game on the phone so it opens without a signal. The build stamp below is set when the site is published.
 const BUILD="__BUILD__",CACHE="astoria-ride-"+BUILD;
 const CORE=["./","index.html","manifest.webmanifest","icons/icon-192.png",
-  "game/main.js","game/data.js","game/audio.js","game/world.js","game/gfx.js","game/car.js","game/people.js",
+  "game/main.js","game/state.js","game/data.js","game/audio.js","game/world.js","game/gfx.js","game/car.js","game/people.js",
   "vendor/three/three.module.min.js","vendor/three/GLTFLoader.js","vendor/three/BufferGeometryUtils.js","vendor/three/SkeletonUtils.js",
   "assets/cast.json"];
 self.addEventListener("install",e=>{
@@ -26,7 +26,7 @@ self.addEventListener("activate",e=>{
 self.addEventListener("fetch",e=>{
   const r=e.request;if(r.method!=="GET") return;
   const u=new URL(r.url);if(u.origin!==location.origin) return;
-  if(u.pathname.endsWith("pulse.json")||u.pathname.endsWith("classic.html")||u.pathname.includes("/open/")) return;   // always from the network
+  if(u.pathname.endsWith("pulse.json")||u.pathname.endsWith("classic.html")||u.pathname.includes("/open/")||u.searchParams.has("fresh")) return;   // always from the network
   const page=r.mode==="navigate";
   if(page){
     if(!(u.pathname.endsWith("/")||u.pathname.endsWith("/index.html"))) return;   // only the game page is kept for offline

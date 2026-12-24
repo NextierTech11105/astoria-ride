@@ -141,7 +141,9 @@ Drawing cost with the stand-in map:
 - **Solid things need `renderOrder` 10 (`SOLID`).** The ground is painted flat without depth. Anything lower gets paved over.
 - **`open/*.js` are plain scripts sharing one scope,** loaded in the order listed in `city.html`. Do not turn one into a module on its own.
 - **Never commit the token.** The publish step swaps it in for `__MAPBOX_PUBLIC_TOKEN__`. Local copies borrow it from the live site.
-- **The two games share one save, one stop list and one cast.** Change `SAVE`, `STOPS` or `ROLES` in `game/` and a test in `open/open.test.cjs` fails until `RIDE_SAVE`, `N_STOPS` or `LEADS` in `open/open.js` matches.
+- **One save, one wallet, one clock: `game/state.js`.** Nothing else reads or writes `astoria-ride:world-v1`. The first visit adds the two old wallets together and leaves the old saves alone. Money and time on the train count from stop to stop; a game hour on the street is a real minute. `classic.html` keeps its own save, and Open City reads the rider's look from it.
+- **The city loads it as `game/state.js?fresh`** so the offline copy can't hand an old save file to a new page (`sw.js`). Keep the `?fresh`.
+- **The two games share one stop list and one cast.** Change `STOPS` or `ROLES` in `game/` and a test in `open/open.test.cjs` fails until `N_STOPS` or `LEADS` in `open/open.js` matches.
 - **To put Open City in the Android app,** bundle `city.html` and `open/` from the assembled `site/` folder, not the repo, and take out what the patch adds in `game/main.js` to hide it there: `!window.Capacitor` in `resolveAct` and the `cityLink` removal in `buildMenu`. It needs a connection to draw the map.
 
 ## Where things are
@@ -149,6 +151,7 @@ Drawing cost with the stand-in map:
 | File | Holds |
 |---|---|
 | `city.html` | Page, buttons, script order |
+| `game/state.js` | The one save: wallet, clock, ride checkpoint, and the move from the old saves |
 | `open/open.js` | Tiles, camera, crowds, traffic, stations, map, sound, main loop |
 | `open/gta.js` | Cars you take, stars, police, arrests, jobs, cash |
 | `open/world.js` | Turns a map tile into streets, buildings and props |

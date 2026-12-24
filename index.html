@@ -295,7 +295,7 @@ body.touch #phone{top:10px;bottom:10px;right:calc(10px + env(safe-area-inset-rig
 if("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !window.Capacitor && location.hostname!=="localhost"){
   addEventListener("load",()=>{
     const sw=navigator.serviceWorker,had=!!sw.controller;
-    sw.register("sw.js").catch(()=>{});
+    sw.register("sw.js").then(r=>r.update()).catch(()=>{});   // look for a newer build now; left alone, the browser can put it off
     // A newer build took over while the menu was still up: load it now, so the page and the game are one build. Never mid-ride.
     sw.addEventListener("controllerchange",()=>{const g=window.__game;if(had&&(!g||["load","menu"].includes(g.G.phase))) location.reload();});
   });

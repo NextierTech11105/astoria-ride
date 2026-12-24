@@ -1,9 +1,8 @@
 "use strict";
 // The crime layer: take any car, drive it, draw heat, lose the police, run jobs for cash.
-const G={cash:0,heat:0,calm:0,seen:0,cops:[],officers:[],job:null,car:null,busted:false,held:0,spawn:0,shake:0,tried:0};
-try{ G.cash=Math.max(0,Number(localStorage.getItem("astoria-ride:cash"))||0); }catch(error){ console.warn("Cash won't be saved",error); }
+const G={cash:SaveGame.read().cash,heat:0,calm:0,seen:0,cops:[],officers:[],job:null,car:null,busted:false,held:0,spawn:0,shake:0,tried:0};
 const stars=()=>Math.min(5,Math.ceil(G.heat-.001));
-function earn(n){ G.cash=Math.max(0,Math.round(G.cash+n)); try{ localStorage.setItem("astoria-ride:cash",String(G.cash)); }catch(error){ console.warn(error); } }
+function earn(n){ G.cash=SaveGame.update(w=>{ w.cash+=Math.round(n); }).cash; }
 function crime(n){ const was=stars(); G.heat=Math.min(5,G.heat+n); G.calm=0; if(stars()>was && stars()===1) toast("The police are on to you"); }
 
 function parkedCars(x,z,reach,run){
