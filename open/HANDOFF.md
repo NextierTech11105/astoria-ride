@@ -1,6 +1,6 @@
 # Open City: handoff to the VS Code window
 
-**State:** built, tested, waiting in [draft PR #1](https://github.com/NextierTech11105/astoria-ride/pull/1) (`claude/open-city`). It merges cleanly onto main at `d5fb01b`. Not merged. Not live.
+**State:** merged and joined to the ride on December 24, 2026, under the game's new name, SubQUEST. Steps 1 to 3 below are done: the join patch is applied and its file is gone. Steps 5 (a real phone) and 6 (lock the map key) are still open. On a Radeon Vega 8 laptop the street ran at 21 frames a second with every effect on; the game now drops shadows first on a slow machine (`EASE` in `open/open.js`) and holds 30 or better. To measure without opening a window: `node open/play.cjs --fps`.
 
 **What it is:** `city.html`, a third-person game across all of New York on live Mapbox streets. Walk, take any car, run jobs, get chased by the police, lose them in the subway, ride any of 38 train patterns to any of 495 stations. It uses the ride's own engine, people, movements and save, so Rae, Dex or Ortiz walks off the N and onto the street.
 

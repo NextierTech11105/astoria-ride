@@ -26,7 +26,7 @@ self.addEventListener("activate",e=>{
 self.addEventListener("fetch",e=>{
   const r=e.request;if(r.method!=="GET") return;
   const u=new URL(r.url);if(u.origin!==location.origin) return;
-  if(u.pathname.endsWith("pulse.json")||u.pathname.endsWith("classic.html")) return;   // always from the network
+  if(u.pathname.endsWith("pulse.json")||u.pathname.endsWith("classic.html")||u.pathname.includes("/open/")) return;   // always from the network
   const page=r.mode==="navigate";
   if(page){
     if(!(u.pathname.endsWith("/")||u.pathname.endsWith("/index.html"))) return;   // only the game page is kept for offline

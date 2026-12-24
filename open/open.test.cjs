@@ -64,3 +64,8 @@ test("still fits the first-person ride: same save, stops and cast",()=>{
   for(const id of Object.values(leads)) assert.ok(cast.people.includes(id),"no such character: "+id);
   for(const clip of ["idle","phone","look","talk","walk","run","sit"]) assert.ok(cast.clips.includes(clip),"no such movement: "+clip);
 });
+test("the city's scripts share one scope without a name clash",()=>{
+  const page=read("../city.html"), files=fs.readdirSync(__dirname).filter(f=>f.endsWith(".js") && f!=="check.js");
+  for(const f of files) assert.ok(page.includes(f.replace(/\.js$/,"")),f+" is not loaded by city.html");
+  assert.doesNotThrow(()=>new vm.Script(files.map(read).join("\n;\n")));
+});

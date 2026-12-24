@@ -5,6 +5,8 @@ SubQUEST is an original game. It is not connected to the MTA or to any game stud
 - 3D riders and their animations: Microsoft Rocketbox Avatar Library. Copyright (c) Microsoft Corporation. MIT License.
 - 3D engine: three.js. Copyright (c) 2010-2024 three.js authors. MIT License.
 - Crime counts: NYC Open Data, NYPD Complaint Data Current (5uac-w243).
+- Open City streets and buildings: Mapbox and OpenStreetMap contributors.
+- Open City subway lines and stations: MTA GTFS and the MTA station list.
 
 ## MIT License
 

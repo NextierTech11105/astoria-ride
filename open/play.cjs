@@ -3,10 +3,11 @@
 //   node open/play.cjs                 plays this folder; it serves the files itself
 //   node open/play.cjs <address>       plays a published site
 //   --window   opens a real window on the real graphics card and measures the frame rate
+//   --fps      measures the frame rate without opening a window
 //   --phone    phone size, touch controls and the phone's lighter picture
 //   --shots    saves pictures where you run it
 const {chromium}=require("playwright"), http=require("node:http"), fs=require("node:fs"), path=require("node:path");
-const site=process.argv.slice(2).find(a=>/^https?:/.test(a)), shots=process.argv.includes("--shots"), windowed=process.argv.includes("--window"), phone=process.argv.includes("--phone");
+const site=process.argv.slice(2).find(a=>/^https?:/.test(a)), shots=process.argv.includes("--shots"), windowed=process.argv.includes("--window"), phone=process.argv.includes("--phone"), timed=windowed||process.argv.includes("--fps");
 let failed=0;
 const check=(name,ok,detail="")=>{ if(!ok) failed++; console.log(`${ok?"PASS":"FAIL"}  ${name}${detail?"  ("+detail+")":""}`); };
 const TYPES={".html":"text/html",".js":"text/javascript",".json":"application/json",".webmanifest":"application/manifest+json",".glb":"model/gltf-binary",".svg":"image/svg+xml",".png":"image/png",".jpg":"image/jpeg"};
@@ -19,17 +20,17 @@ const serve=()=>new Promise(done=>{
 });
 (async()=>{
   const base=(site||await serve()).replace(/\/?$/,"/"); console.log("Playing "+base);
-  const options={headless:!windowed,args:["--ignore-gpu-blocklist",...(process.env.SOFT_GPU?["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]:[])]};
+  const options={headless:!windowed,args:["--ignore-gpu-blocklist","--disable-backgrounding-occluded-windows","--disable-renderer-backgrounding","--disable-features=CalculateNativeWinOcclusion",...(process.env.SOFT_GPU?["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]:[])]};
   // The Chrome already on this machine; Playwright's own browser if there is none.
   const browser=process.env.CHROME?await chromium.launch({...options,executablePath:process.env.CHROME}):await chromium.launch({...options,channel:"chrome"}).catch(()=>chromium.launch(options));
   const context=await browser.newContext({viewport:phone?{width:390,height:844}:{width:1100,height:640},hasTouch:phone,isMobile:phone,serviceWorkers:"block"}), page=await context.newPage(), errors=[];
   page.on("pageerror",e=>errors.push(e.message)); page.on("console",m=>{ if(m.type()==="error" && !/404/.test(m.text())) errors.push(m.text().slice(0,200)); });
   const shot=async name=>{ if(shots){ await page.evaluate(()=>{ document.getElementById("toast").classList.remove("on"); __city.draw(); }); await page.screenshot({path:`open-city-${name}.jpg`,type:"jpeg",quality:85}); } };
-  // Frames drawn in five seconds of ordinary play.
+  // Frames drawn in five seconds of ordinary play, once a slow machine has had time to ease the picture off. No police meanwhile, or they arrest a car left standing.
   const smooth=async where=>{
-    if(!windowed) return;
-    const fps=await page.evaluate(async()=>{ __city.hold(false); await new Promise(done=>setTimeout(done,1000)); let n=0; const end=performance.now()+5000; await new Promise(done=>{ const count=()=>{ n++; if(performance.now()<end) requestAnimationFrame(count); else done(); }; requestAnimationFrame(count); }); __city.hold(true); return n/5; });
-    check(`${where} runs at 30 frames a second or better`,fps>=30,Math.round(fps)+" fps");
+    if(!timed) return;
+    const [fps,eased]=await page.evaluate(async()=>{ const G=__city.G; G.heat=0; G.cops.length=G.officers.length=0; __city.hold(false); for(let was=-1,i=0;i<5 && was!==__city.eased;i++){ was=__city.eased; await new Promise(done=>setTimeout(done,4500)); } let n=0; const end=performance.now()+5000; await new Promise(done=>{ const count=()=>{ n++; if(performance.now()<end) requestAnimationFrame(count); else done(); }; requestAnimationFrame(count); }); __city.hold(true); return [n/5,__city.eased]; });
+    check(`${where} runs at 30 frames a second or better`,fps>=30,`${Math.round(fps)} fps, ${eased} of 6 picture steps given up`);
   };
   await page.goto(base+"city.html?at=Times%20Square"); await page.waitForFunction(()=>window.__city && __city.people>=2,null,{timeout:120000});
   await page.evaluate(()=>__city.hold(true));

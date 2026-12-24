@@ -130,7 +130,7 @@ function startScene(){
   renderer.setPixelRatio(Math.min(devicePixelRatio,phone?1.3:1.75));
   shadows=!phone || query.get("shadows")==="on";
   renderer.shadowMap.enabled=shadows;
-  renderer.shadowMap.type=T.PCFSoftShadowMap;
+  renderer.shadowMap.type=T.PCFShadowMap; // the soft kind cost 20 ms more a frame on a Radeon Vega 8
   renderer.toneMapping=T.ACESFilmicToneMapping;
   scene=new T.Scene();
   camera=new T.PerspectiveCamera(62,1,.08,9000);
@@ -1171,6 +1171,32 @@ function startSound(){
 
 // ---------- Loop ----------
 let last=0, started=false, slow=0, frames=0, tileCheck=0;
+// A slow machine gives up the picture's most expensive parts first, one step at a time.
+// Measured on a Radeon Vega 8: redrawing shadows 15 ms a frame, having them at all 27, the film finish 3 to 6.
+const EASE=[
+  ()=>renderer.getPixelRatio()>1 && (renderer.setPixelRatio(1),true),
+  ()=>shadows && !(renderer.shadowMap.autoUpdate=false), // shadows are redrawn every third frame
+  ()=>{ const had=shadows; shadows=sun.castShadow=false; return had; },
+  ()=>!!finish && !(finish=null),
+  ()=>{ renderer.setPixelRatio(.8); return true; },
+  ()=>{ thin=true; propSpot.x=1e9; return true; }
+];
+const EASED="astoria-ride:ease";
+let eased=0, behind=0, shadowTurn=0;
+function easeOff(){
+  while(eased<EASE.length) if(EASE[eased++]()){ fit(); break; }
+  try{ localStorage.setItem(EASED,String(eased)); }catch(error){ console.warn("Picture setting won't be saved",error); }
+}
+// Dropping shadows or the film finish rebuilds every surface, a freeze of a second or more on a weak chip. So a graphics
+// chip built into the processor starts without them. Otherwise start one step better than last time, so one bad day doesn't stick.
+const WEAK=/Intel|SwiftShader|llvmpipe|Basic Render|Vega \d+ (Graphics|Mobile)|Radeon\(TM\) (R\d )?Graphics|Radeon \d{3}M/i;
+function easeAtStart(){
+  const gl=renderer.getContext(), info=gl.getExtension("WEBGL_debug_renderer_info"), chip=String(gl.getParameter(info?info.UNMASKED_RENDERER_WEBGL:gl.RENDERER));
+  let to=0; try{ to=Math.min(EASE.length,Number(localStorage.getItem(EASED))||0)-1; }catch(error){ console.warn("No saved picture setting",error); }
+  if(!phone && WEAK.test(chip) && !/Arc/.test(chip)) to=Math.max(to,4);
+  while(eased<to) EASE[eased++]();
+  fit();
+}
 function advance(dt,now){
   readInput();
   if(train){
@@ -1204,15 +1230,12 @@ function tick(now){
   buildSome(mode==="air" || $("fade").classList.contains("on")?24:phone?4:6);
   render(now,dt);
   sound?.tick(dt); hud(now);
-  // Trade resolution for smoothness on slower phones.
+  // Too slow twice in a row, or very slow once: ease off. Under 4 a second the browser is holding back a covered window, not the machine.
   frames++; slow+=Math.min(2,raw);
-  if(slow>4){
+  if(slow>2){
     const fps=frames/slow; frames=slow=0;
-    if(fps<(phone?27:36) && mode!=="air" && !document.hidden){
-      const r=renderer.getPixelRatio();
-      if(r>1) renderer.setPixelRatio(Math.max(1,r*.8)); else if(finish) finish=null; else if(r>.85) renderer.setPixelRatio(.8); else if(shadows){ shadows=false; sun.castShadow=false; } else if(!thin){ thin=true; propSpot.x=1e9; }
-      fit();
-    }
+    behind=fps>4 && fps<(phone?27:36) && mode!=="air" && !document.hidden?behind+(fps<20?2:1):0;
+    if(behind>1){ behind=0; easeOff(); }
   }
 }
 function render(now,dt){
@@ -1228,6 +1251,7 @@ function render(now,dt){
   const len=Math.hypot(...t.dir), ahead=mode==="walk"||mode==="drive"?45:0;
   sun.target.position.set(Math.round((c.x+Math.sin(cam.yaw)*ahead)/2)*2,0,Math.round((c.z-Math.cos(cam.yaw)*ahead)/2)*2);
   sun.position.set(sun.target.position.x+t.dir[0]/len*300,t.dir[1]/len*300,sun.target.position.z+t.dir[2]/len*300);
+  if(!renderer.shadowMap.autoUpdate) renderer.shadowMap.needsUpdate=shadowTurn++%3===0;
   if(finish) finish.render(scene,camera); else renderer.render(scene,camera);
 }
 const PLACES=[["Times Square",[-73.9855,40.7580]],["Astoria",[-73.9120,40.7746]],["Brooklyn Bridge",[-74.0021,40.7107]],["Coney Island",[-73.9810,40.5768]],["Yankee Stadium",[-73.9258,40.8279]],["Central Park",[-73.9735,40.7650]],["Flushing",[-73.8303,40.7596]]];
@@ -1239,14 +1263,15 @@ async function boot(){
   folk=new People(scene,phone?4:8,LEADS[savedRide()?.role]||"m18",phone); folk.load().catch(error=>console.warn("People didn't load; using simple figures",error));
   flash=new T.PointLight(0xff2020,20,26,1.8); flash.visible=true; scene.add(flash);
   if(query.get("finish")?query.get("finish")==="on":!phone){ finish=new Finish(renderer); finish.size(); }
+  easeAtStart();
   me=solid(person(savedLook())); me.visible=false; scene.add(me);
   const from=STATIONS[query.get("stop")];
   if(from) PLACES.unshift([from.n,toLngLat(from.x,from.z)]);
   let choice=PLACES[Math.max(0,PLACES.findIndex(([n])=>n===query.get("at")))];
   const pick=place=>{ choice=place; const [x,z]=toXZ(place[1]); orbit={x,z,name:place[0]}; focus.x=x; focus.z=z; for(const b of $("chips").children) b.setAttribute("aria-pressed",String(b.textContent===place[0])); wantTiles(); };
   for(const place of PLACES){ const b=document.createElement("button"); b.textContent=place[0]; b.onclick=()=>pick(place); $("chips").append(b); }
-  pick(choice);
   try{ await readyToken(); }catch(error){ console.error(error); problem("The map key didn't load. Reload the page."); }
+  pick(choice);
   renderer.setAnimationLoop(tick);
   const ready=setInterval(()=>{ if(!tileReady(focus.x,focus.z)) return; clearInterval(ready); $("start").disabled=false; $("start").textContent=from?"STEP OUTSIDE":"DROP IN"; },150);
   $("start").onclick=()=>{ sound=startSound(); started=true; $("intro").hidden=true; const [x,z]=toXZ(choice[1]); if(from && choice===PLACES[0]) climbOut(query.get("stop")); else dropAt(x,z,choice[0]); };
@@ -1255,7 +1280,7 @@ async function boot(){
 let scripted=0;
 window.__city={
   G,P,cars,walkers,STATIONS,N_STOPS,
-  get mode(){ return mode; }, get train(){ return train; }, get stars(){ return stars(); }, get people(){ return folk?.kinds.size||0; },
+  get mode(){ return mode; }, get train(){ return train; }, get stars(){ return stars(); }, get eased(){ return eased; }, get people(){ return folk?.kinds.size||0; },
   hold(on){ renderer.setAnimationLoop(on?null:tick); },
   press(key,on=true){ if(on) keys.add(key); else keys.delete(key); }, look(angle){ cam.yaw=angle; },
   // Runs the game forward without drawing it.

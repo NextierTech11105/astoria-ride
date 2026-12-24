@@ -327,6 +327,8 @@ function buyCoffee(){
   else if(S.health>=100) toast("You're wired enough already.");
   else give({cash:-3,health:25});
 }
+// Up the stairs to Open City (city.html). The ride is saved first, and any N stop in the city leads back to it.
+function goUp(){save();document.exitPointerLock?.();location.href=`city.html?stop=${STOPS[G.stop].id.slice(0,-1)}`;}
 
 // ---------- where the player can stand ----------
 const trainHere=()=>Math.abs(train.group.position.z)<.02;
@@ -707,6 +709,7 @@ function resolveAct(){
       if(see(tx,tz,J.m.type==="catch"?1.7:2.1,0)>=0) act={id:"job",label:jobVerb(J.m),fn:()=>doMission(J)};
     }
     if(!act&&!(J&&J.st==="open"&&J.m.type==="buy")&&see(4.6,14.2,2.0,0)>=0) act={id:"coffee",label:"Coffee · $3",fn:buyCoffee};
+    if(!act&&!window.Capacitor&&G.stop<LAST&&Math.hypot(P.x-5.25,P.z+26.3)<2.1) act={id:"street",label:"Go up to the street",hold:.7,fn:goUp};
   }
   if(!act&&P.zone==="train"&&G.ev&&G.ev.on&&EV[G.ev.type].act) act=EV[G.ev.type].act(G.ev,see);
   if(!act&&P.zone==="train"&&!P.seat&&G.role!=="commuter"&&(G.phase==="ride"||G.phase==="dwell")){
@@ -876,7 +879,7 @@ function buildMenu(){
   const sel=$("boardAt");
   for(const i of [0,6,11,15,18]){const o=document.createElement("option");o.value=i;o.textContent=`${STOPS[i].name} · ${i?LAST-i+" stops to go":"the whole line, 27 stops"}`;sel.append(o);}
   $("startBtn").onclick=()=>{sound.start();goFull();newGame(G.role,+sel.value);};
-  if(window.Capacitor) $("classicLink").remove();
+  if(window.Capacitor){$("classicLink").remove();$("cityLink").remove();}
   $("againBtn").onclick=showMenu;
   const line=$("line");for(let i=0;i<STOPS.length;i++) line.append(document.createElement("i"));
 }
