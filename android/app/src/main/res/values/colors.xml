@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The dark the game's own loading screen uses, so the launch screen, the window and the page match. -->
+    <color name="game_background">#07080A</color>
+    <color name="colorPrimary">#0C0D0F</color>
+    <color name="colorPrimaryDark">#07080A</color>
+    <color name="colorAccent">#FCCC0A</color>
+</resources>
