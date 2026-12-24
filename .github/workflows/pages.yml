@@ -44,6 +44,17 @@ jobs:
           node --check site/scene.js
           node --check site/ride.js
           node --test story.test.cjs
+      - name: Assemble Open City with the public Mapbox browser token
+        env:
+          TOKEN: ${{ vars.MAPBOX_PUBLIC_TOKEN }}
+        run: |
+          [[ "$TOKEN" =~ ^pk\.[a-zA-Z0-9_.-]+$ ]]
+          cp city.html site/
+          cp -r open site/open
+          rm -f site/open/*.cjs site/open/*.md site/open/*.patch
+          sed "s/__MAPBOX_PUBLIC_TOKEN__/$TOKEN/" open/open.js > site/open/open.js
+          for f in site/open/*.js; do node --check "$f"; done
+          node --test open/open.test.cjs
       - name: Refresh neighborhood topics and nearby weather
         run: python3 pulse.py site/pulse.json
       - uses: actions/upload-pages-artifact@v3
