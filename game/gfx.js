@@ -118,8 +118,8 @@ export function makeMaterials(){
     grime(g,w,h,r,6,.12);
   });
   T.corr=tex(64,128,(g,w,h)=>{
-    for(let y=0;y<h;y++){const v=196+13*Math.sin(y/h*Math.PI*2*4);g.fillStyle=`rgb(${v|0},${v+2|0},${v+5|0})`;g.fillRect(0,y,w,1);}
-    for(let i=0;i<160;i++){g.fillStyle=`rgba(40,40,40,${r()*.05})`;g.fillRect(r()*w,0,1+r()*2,h);}
+    for(let y=0;y<h;y++){const v=198+9*Math.sin(y/h*Math.PI*2*4);g.fillStyle=`rgb(${v|0},${v+2|0},${v+5|0})`;g.fillRect(0,y,w,1);}
+    for(let i=0;i<18;i++){g.fillStyle=`rgba(40,40,40,${r()*.022})`;g.fillRect(r()*w,0,1,h);}
   });
   T.concrete=tex(512,512,(g,w,h)=>{
     g.fillStyle="#77756f";g.fillRect(0,0,w,h);

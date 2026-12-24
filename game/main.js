@@ -69,6 +69,7 @@ function toast(msg,kind=""){
 let senseT=0,dialogT=0;
 function sense(msg,sec=5){const e=$("sense");e.textContent=msg;e.classList.remove("hide");senseT=sec;}
 function say(who,line,sec){
+  if(who&&line.toLowerCase().startsWith(who.toLowerCase()+": ")) line=line.slice(who.length+2);   // the name is already the label
   const e=$("dialog"),b=document.createElement("b");b.textContent=who;e.replaceChildren(b,document.createTextNode(line));
   e.classList.remove("hide");dialogT=sec||clamp(line.length*.065,4,10);
 }
