@@ -17,6 +17,17 @@ The Pages workflow runs on pushes, manual dispatch and an hourly schedule. `puls
 
 The wire lists sources and failed checks. A ride uses recent topics to set the scene in Queens, including a favor at 36 Av that can turn into a Times Square gig. Encounters are fictional, not reporting or service advisories. Weather expires after four hours, social topics after seven days and news after fourteen days. The browser rejects feed builds older than six hours; the base game works without a feed.
 
+## Open City
+
+[Open City](https://nextiertech11105.github.io/astoria-ride/city.html) is all five boroughs on foot and by subway, with an over-the-shoulder camera. Fly over, drop in, walk any street, enter any of the 495 stations, and board a train on any line. Ride it in Chase, Cab or Inside view, or press **Drive it** and stop it at the platforms yourself. The round map opens the whole city: tap a station, or search an address, to go there.
+
+- **Keys:** WASD to walk or drive, Shift to run, Space to jump, drag to look, E to use, V for train views, F to drive, H for the horn, M for the map, T for time of day. On a phone, use the stick on the left and drag on the right.
+- `tiles.js` reads Mapbox Streets v8 vector tiles as you move. `world.js` turns each one into streets, buildings, walls and a walking network. `metro.js` lays track and runs trains. `art.js` draws everything. `open.js` is the game.
+- `subway.js` is generated from MTA GTFS weekday patterns and the MTA station list. Late-night and rare variants are left out.
+- Streets are flat, as the map has no ground height. The four East River bridges have a hand-set climb. Station layouts, facades and shop names are invented. Every platform has two tracks, and trains don't follow the live timetable.
+- `city.html?check` loads live tiles for eight places, sends robot walkers through them and reports anywhere they get stuck. It needs no 3D graphics.
+- Mapbox bills vector tiles to the account that owns the token. Restrict the token to the site's address in the Mapbox dashboard.
+
 ## Adding an encounter
 
 Find a southbound stop ID in `route.js`. In `story.js`, give that stop `text` for a passing observation, or add a `title` and `choices` with `label`, `reply` and optional `energy`, `cash`, `heat`, `friend`, `requires` or `cut`. Use `city.js` for decisions that depend on the clock or city memory. Run `node --test story.test.cjs` to exercise the story paths before publishing.

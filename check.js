@@ -1,0 +1,63 @@
+"use strict";
+// city.html?check — robot walkers on live map data. Prints a report instead of starting the game.
+(async()=>{
+  document.body.innerHTML='<main style="position:fixed;inset:0;overflow:auto;padding:14px;touch-action:auto;user-select:text"><h1 style="margin:0">City check</h1><pre id="report" style="white-space:pre-wrap;font:13px/1.45 monospace"></pre><div id="plans"></div></main>';
+  const say=text=>{ document.getElementById("report").textContent+=text+"\n"; };
+  try{ await readyToken(); }catch(error){ return say("FAILED token: "+error.message); }
+  let trouble=0;
+  for(const [name,at] of [...PLACES,["Queensboro Plaza",[-73.9402,40.7508]]]){
+    const [x,z]=toXZ(at), [tx,ty]=tileAt(x,z,15), began=performance.now();
+    try{
+      const raw=await fetchTile(15,tx,ty), layers=decodeTile(raw,LAYERS), local=newWorld();
+      const steps=buildTile(local,layers,tx,ty,15); let step,longest=0;
+      for(;;){ const t=performance.now(); step=steps.next(); longest=Math.max(longest,performance.now()-t); if(step.done) break; }
+      const tile=step.value, tri=Object.values(tile.meshes).flat().filter(m=>m.index).reduce((n,m)=>n+m.index.length/3,0);
+      const far=decodeTile(await fetchTile(13,...tileAt(x,z,13)),["building"]).building||[];
+      const props={}; for(const key of tile.touched) for(const p of local.cells.get(key).prop) props[p.kind]=(props[p.kind]||0)+1;
+      const rails={}; for(const f of layers.road||[]) if(/rail/.test(f.p.class)) rails[f.p.type+"/"+f.p.structure]=(rails[f.p.type+"/"+f.p.structure]||0)+1;
+      say(`${name}: ${Math.round(raw.byteLength/1024)} KB, ${tile.stats.buildings} buildings, tallest ${Math.max(...(layers.building||[]).map(f=>f.p.height||0))} m, ${tile.stats.roads} streets, ${tile.stats.nodes} corners, ${Math.round(tri/1000)}k triangles, longest slice ${Math.round(longest)} ms, total ${Math.round(performance.now()-began)} ms`);
+      say(`  far towers ${far.filter(f=>f.p.height>=24).length} | props ${JSON.stringify(props)} | rail ${JSON.stringify(rails)}`);
+      // Walkers head for random corners by the street network, pushing against real walls.
+      let stuck=0, wet=0, walked=0, arrived=0; const edges=tile.edges.filter(e=>!FAST.has(e.cls) && !e.bridge), spots=[];
+      for(let robot=0;robot<12;robot++){
+        const a=edges[Math.floor(hash(robot,tx)*edges.length)], b=edges[Math.floor(hash(ty,robot*7)*edges.length)];
+        const p={x:a.pts[0][0],y:0,z:a.pts[0][2]}, way=findWay(local,p,{x:b.pts[0][0],z:b.pts[0][2]});
+        if(!way) continue;
+        let i=1, still=0;
+        for(let k=0;k<6000 && i<way.points.length;k++){
+          const g=way.points[i], d=Math.hypot(g[0]-p.x,g[2]-p.z);
+          if(d<1.2){ i++; continue; }
+          const v=Math.min(.35,d), hit=local.collide(p.x+(g[0]-p.x)/d*v,p.z+(g[2]-p.z)/d*v,.42), moved=Math.hypot(hit.x-p.x,hit.z-p.z);
+          const floor=local.surface(hit.x,hit.z,p.y,.3); if(floor===null){ wet++; break; }
+          still=moved<.08?still+1:0; if(still>25){ stuck++; spots.push([p.x,p.z]); break; }
+          walked+=moved; p.x=hit.x; p.z=hit.z; p.y=floor;
+        }
+        if(i>=way.points.length) arrived++;
+      }
+      trouble+=stuck+wet;
+      say(`  robots: ${arrived}/12 arrived, ${stuck} stuck, ${wet} at water or a drop, ${(walked/1000).toFixed(1)} km walked${spots.length?" | stuck at "+spots.map(s=>toLngLat(...s).map(v=>v.toFixed(5)).join(",")).join(" "):""}`);
+      plan(name,tile,layers);
+    }catch(error){ trouble++; say(`${name}: FAILED ${error.stack||error}`); }
+  }
+  // Every train on every line runs one full trip under the automatic driver.
+  let trips=0, late=0;
+  for(const track of TRACKS) for(const dir of [1,-1]){
+    const t=new Train(track,dir,0,0); let stops=0, over=0;
+    for(let k=0;k<400000;k++){ const news=t.step(.1); if(news==="arrive"){ stops++; over=Math.max(over,Math.abs(t.left)); } if(news==="terminal") break; }
+    trips++; if(stops!==track.st.length || over>1.5){ late++; say(`  ${track.r} dir ${dir}: ${stops}/${track.st.length} stops, worst stop ${over.toFixed(1)} m`); }
+  }
+  say(`Trains: ${trips-late}/${trips} full trips stopped at every platform.`);
+  say(trouble+late?`FINISHED with ${trouble+late} problems`:"FINISHED clean");
+  function plan(name,tile,layers){
+    const c=document.createElement("canvas"), S=560; c.width=c.height=S; c.style.cssText="width:100%;max-width:560px;display:block;margin:4px 0 16px"; const g=c.getContext("2d"), k=S/tile.size;
+    g.fillStyle="#b9b4ab"; g.fillRect(0,0,S,S);
+    const fill=(polys,color)=>{ g.fillStyle=color; g.beginPath(); for(const poly of polys) for(const r of poly) r.forEach(([x,z],i)=>i?g.lineTo(x*k,z*k):g.moveTo(x*k,z*k)); g.fill("evenodd"); };
+    const scaled=f=>polygons(f.lines.map(l=>l.map(p=>[p[0]*tile.size,p[1]*tile.size])));
+    for(const f of layers.landuse||[]) if(GREEN.has(f.p.class)) fill(scaled(f),"#7c9c50");
+    fill(tile.water,"#3d6e86");
+    g.lineCap="round"; for(const e of tile.edges){ g.strokeStyle=e.bridge?"#b26b2f":SMALL.has(e.cls)?"#8f8878":"#4c4d50"; g.lineWidth=e.w*k; g.beginPath(); e.pts.forEach((p,i)=>i?g.lineTo((p[0]-tile.x)*k,(p[2]-tile.z)*k):g.moveTo((p[0]-tile.x)*k,(p[2]-tile.z)*k)); g.stroke(); }
+    for(const f of layers.building||[]) if(f.p.extrude==="true"){ const v=Math.min(1,(f.p.height||5)/160); fill(scaled(f),`rgb(${150+v*105},${80+v*130},${60+v*140})`); }
+    for(const t of TRACKS){ g.strokeStyle=t.c; g.lineWidth=3; g.beginPath(); t.X.forEach((x,i)=>i?g.lineTo((x-tile.x)*k,(t.Z[i]-tile.z)*k):g.moveTo((x-tile.x)*k,(t.Z[i]-tile.z)*k)); g.stroke(); }
+    const h=document.createElement("strong"); h.textContent=name; document.getElementById("plans").append(h,c);
+  }
+})();

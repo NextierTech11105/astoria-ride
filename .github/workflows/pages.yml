@@ -25,7 +25,10 @@ jobs:
           [[ "$TOKEN" =~ ^pk\.[a-zA-Z0-9_.-]+$ ]]
           mkdir site
           cp index.html scene.js blocks.js route.js story.js city.js avatar.js wire.js site/
+          cp city.html tiles.js world.js subway.js metro.js art.js check.js site/
           sed "s/__MAPBOX_PUBLIC_TOKEN__/$TOKEN/" ride.js > site/ride.js
+          sed "s/__MAPBOX_PUBLIC_TOKEN__/$TOKEN/" open.js > site/open.js
+          for file in tiles world subway metro art open check; do node --check site/$file.js; done
           node --check site/blocks.js
           node --check site/route.js
           node --check site/story.js
@@ -34,7 +37,7 @@ jobs:
           node --check site/wire.js
           node --check site/scene.js
           node --check site/ride.js
-          node --test story.test.cjs
+          node --test story.test.cjs open.test.cjs
       - name: Refresh neighborhood topics and nearby weather
         run: python3 pulse.py site/pulse.json
       - uses: actions/upload-pages-artifact@v3
