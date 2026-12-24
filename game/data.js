@@ -169,8 +169,8 @@ export const MISSIONS=[
 
 export function ending(role,S){
   if(role==="commuter"){
-    if(S.items.has("cash float")) return ["Clocked in · Coney Island","You hand over the float with four minutes to spare. The boardwalk lights come on. Twenty-eight stops, and you kept everything that mattered."];
-    return ["Made it · no float","You rode the whole line, but the cash float never made it. The boss takes it out of this week. Next ride, watch your pockets between stops."];
+    if(S.items.has("cash float")) return ["Clocked in · Coney Island","You hand over the float with four minutes to spare. The boardwalk lights come on. You kept everything that mattered."];
+    return ["Made it · no float","You made it to Coney Island, but the cash float never did. The boss takes it out of this week. Next ride, watch your pockets between stops."];
   }
   if(role==="hustler"){
     if(S.cash>=200) return ["Paid up · Stillwell Av","Lou counts it twice and nods. You're square. The train is still your office tomorrow."];

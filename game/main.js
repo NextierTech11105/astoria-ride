@@ -369,10 +369,11 @@ function toggleMute(){sound.mute(!sound.muted);toast(sound.muted?"Sound off":"So
 function pause(on){
   if(on&&!playing()) return;
   G.paused=on;wheelT=0;$("pause").classList.toggle("hide",!on);
+  if(sound.on){try{sound.a[on?"suspend":"resume"]();}catch{}}
   if(on) document.exitPointerLock?.(); else lock();
 }
 addEventListener("keydown",e=>{
-  if(e.code==="Tab"||(e.code==="Space"&&playing())) e.preventDefault();
+  if((e.code==="Tab"||e.code==="Space")&&playing()&&!G.paused) e.preventDefault();
   if(e.repeat) return;
   keys[e.code]=true;
   if(!playing()) return;
@@ -390,19 +391,26 @@ document.addEventListener("mousemove",e=>{
   if(G.paused||!playing()) return;
   if(document.pointerLockElement===canvas||drag){P.yaw-=e.movementX*.0023;P.pitch=clamp(P.pitch-e.movementY*.0023,-1.25,1.25);}
 });
-canvas.addEventListener("mousedown",()=>{if(!playing()||touchMode) return;drag=true;if(!document.pointerLockElement) lock();});
+canvas.addEventListener("mousedown",()=>{
+  if(!playing()) return;
+  if(touchMode&&!COARSE){touchMode=false;runToggle=false;document.body.classList.remove("touch");$("touch").classList.add("hide");$("tRun").classList.remove("on");}   // a real mouse press on a touch laptop
+  if(touchMode) return;
+  drag=true;if(!document.pointerLockElement) lock();
+});
 addEventListener("mouseup",()=>{drag=false;});
 // Roll the mouse wheel to walk: away from you goes forward, toward you backs up. Keep rolling to keep walking.
 addEventListener("wheel",e=>{
   if(!playing()||G.paused||e.ctrlKey) return;
-  if(e.target&&e.target.closest&&e.target.closest("#phone")) return;   // the phone panel scrolls its own text
   e.preventDefault();
-  const px=Math.abs(e.deltaY)*(e.deltaMode===1?33:e.deltaMode===2?400:1);
+  const dy=(e.deltaY||(e.shiftKey?e.deltaX:0))*(e.deltaMode===1?33:e.deltaMode===2?400:1),px=Math.abs(dy);   // Shift turns the wheel sideways in most browsers
   if(px<1) return;
-  const d=e.deltaY<0?1:-1;
+  if(P.phone){$("phone").scrollTop+=dy;return;}   // with the phone out, the wheel reads the phone
+  const d=dy<0?1:-1;
   if(d!==wheelDir){wheelDir=d;wheelT=0;}
   wheelT=Math.min(wheelT+clamp(px/100,.12,1)*.45,1.4);
 },{passive:false});
+document.addEventListener("pointerlockerror",()=>{if(playing()&&!G.paused&&!touchMode) toast("Click the view to look around.");});
+document.addEventListener("visibilitychange",()=>{if(document.hidden&&playing()&&!G.paused&&!AUTO) pause(true);});
 document.addEventListener("pointerlockchange",()=>{
   if(document.pointerLockElement===canvas){locked=true;return;}
   if(locked&&playing()&&!G.paused) pause(true);
@@ -509,7 +517,7 @@ function steer(ev,r,x,z,speed,every=.35){
 }
 function retire(r){
   if(!r||!riders.includes(r)) return;
-  r.kind="rider";r.p.rest="idle";
+  r.kind="rider";r.asked=true;r.p.rest="idle";
   const away=r.p.pos.z>=P.z?1:-1;
   r.p.go([[0,clamp(r.p.pos.z+away*(6+R()*4),-TRAIN_END+1,TRAIN_END-1)]],1.3);
 }
@@ -589,7 +597,7 @@ const EV={
         ev.next-=dt;
         if(ev.next<=0&&!p.moving){ev.next=5+R()*3;if(d>3.8&&same) p.go([[(R()-.5)*.6,clamp(p.pos.z+Math.sign(P.z-p.pos.z)*2.2,z0,z1)]],1.1);}
         ev.stare=facingP(a)>.93&&d<8?ev.stare+dt:0;
-        let up=0;if(d<3.2) up+=.22;if(ev.stare>1.2) up+=.3;if(P.moving>3&&d<4.5) up+=1.6;
+        let up=0;if(d<3.2) up+=.22;if(ev.stare>1.2&&G.role!=="cop") up+=.3;if(P.moving>3&&d<4.5) up+=1.6;
         ev.aggro=clamp(ev.aggro+(up||-.1)*dt,0,1);
         if(ev.aggro>.45&&!ev.warn){ev.warn=true;sense("He is looking right at you now.",4);}
         if(ev.aggro>=1){ev.st="charge";ev.ct=0;sound.bad();}
@@ -811,7 +819,7 @@ function phases(dt){
   }
 }
 function win(){
-  if(G.over) return;
+  if(G.over||!playing()) return;
   G.phase="end";const [t,x]=ending(G.role,S);
   try{localStorage.removeItem(SAVE);}catch{}
   sound.good();showEnd(t,x,false);
@@ -840,6 +848,8 @@ function newGame(role,stop,sv){
   Object.assign(G,{role,start:sv?sv.start:stop,stop,over:false,ev:null,calm:1,first:true,paused:false,mis:null,misNext:null,heatStop:stop,act:null,skinned:-1,speed:0,tspeed:0});
   closeAsk();
   S=sv?{...sv.S,items:new Set(sv.S.items),done:sv.S.done.slice()}:{health:100,cash:ROLES[role].cash,heat:0,rep:0,items:new Set(),done:[],late:0,jobs:0};
+  const lateFloat=!sv&&role==="commuter"&&srcStop("cash float")>=0&&srcStop("cash float")<stop;
+  if(lateFloat) S.items.add("cash float");
   for(const r of riders.slice()) drop(r);
   clearPlat();
   for(const c of train.cars) for(const s of [...c.seats,...c.stands]) s.taken=null;
@@ -855,12 +865,14 @@ function newGame(role,stop,sv){
   hudStats();hudStop();
   if(!sv) say(`${ROLES[role].name} · ${ROLES[role].title}`,ROLES[role].intro,11);
   else toast(`Back on at ${STOPS[stop].name}.`);
+  if(lateFloat) after(9,()=>toast("Tonight's cash float is already in your bag. Do not lose it."));
   if(touchMode&&innerHeight>innerWidth) after(3,()=>toast("Turn your phone sideways for a wider view."));
   if(G.mis&&G.mis.m.type!=="catch") after(sv?1:8,()=>{if(G.mis&&G.mis.st==="open") toast(`${G.mis.m.title}: ${G.mis.m.text}`);});
   save();lock();
 }
 function showMenu(){
-  G.phase="menu";G.paused=false;
+  G.phase="menu";G.paused=false;timers.length=0;
+  [...$("roles").children].forEach((b,i)=>b.setAttribute("aria-pressed",Object.keys(ROLES)[i]===G.role));   // the lit card is the rider Start will launch
   for(const id of ["hud","touch","end","pause"]) $(id).classList.add("hide");
   $("phone").classList.remove("open");
   const sv=loadSave(),c=$("contBtn");
@@ -993,7 +1005,7 @@ function frame(now){
 }
 
 // ---------- boot ----------
-window.__game={G,P,riders,world,train,renderer,camera,get S(){return S;},
+window.__game={G,P,riders,world,train,renderer,camera,sound,get S(){return S;},
   tp(x,z,yaw,pitch=0){if(P.seat) stand();P.x=x;P.z=z;P.yaw=yaw;P.pitch=pitch;P.zone=x<1.52?"train":"plat";},
   skip(){if(G.phase==="ride") G.t=G.T-.3; else if(G.phase==="dwell") G.dwell=.05;},
   event(type){G.ev={type,t:-.5,on:false,k:0};},
