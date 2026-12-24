@@ -28,16 +28,48 @@
           const g=way.points[i], d=Math.hypot(g[0]-p.x,g[2]-p.z);
           if(d<1.2){ i++; continue; }
           const v=Math.min(.35,d), hit=local.collide(p.x+(g[0]-p.x)/d*v,p.z+(g[2]-p.z)/d*v,.42), moved=Math.hypot(hit.x-p.x,hit.z-p.z);
-          const floor=local.surface(hit.x,hit.z,p.y,.3); if(floor===null){ wet++; break; }
+          const floor=local.surface(hit.x,hit.z,p.y,.3); if(floor===null){ wet++; spots.push([p.x,p.z]); break; }
           still=moved<.08?still+1:0; if(still>25){ stuck++; spots.push([p.x,p.z]); break; }
           walked+=moved; p.x=hit.x; p.z=hit.z; p.y=floor;
         }
         if(i>=way.points.length) arrived++;
       }
       trouble+=stuck+wet;
-      say(`  robots: ${arrived}/12 arrived, ${stuck} stuck, ${wet} at water or a drop, ${(walked/1000).toFixed(1)} km walked${spots.length?" | stuck at "+spots.map(s=>toLngLat(...s).map(v=>v.toFixed(5)).join(",")).join(" "):""}`);
+      say(`  robots: ${arrived}/12 arrived, ${stuck} stuck, ${wet} at water or a drop, ${(walked/1000).toFixed(1)} km walked${spots.length?" | at "+spots.map(s=>toLngLat(...s).map(v=>v.toFixed(5)).join(",")).join(" "):""}`);
       plan(name,tile,layers);
     }catch(error){ trouble++; say(`${name}: FAILED ${error.stack||error}`); }
+  }
+  for(const zoom of [13,14]) for(const name of ["Times Square","Astoria"]){
+    const raw=await fetchTile(zoom,...tileAt(...toXZ(PLACES.find(p=>p[0]===name)[1]),zoom)), list=decodeTile(raw,["building"]).building||[];
+    say(`Skyline z${zoom} ${name}: ${Math.round(raw.byteLength/1024)} KB, ${list.length} buildings, ${list.filter(f=>f.p.height>=24).length} over 24 m`);
+  }
+  // Walk each East River bridge end to end on its real path.
+  for(const b of BRIDGES){
+    const local=newWorld(), done=new Set();
+    for(let s=0;s<=1;s+=.05) for(const [q,r] of [[0,1],[1,2]]){
+      const x=b.path[q][0]+(b.path[r][0]-b.path[q][0])*s, z=b.path[q][1]+(b.path[r][1]-b.path[q][1])*s, [tx,ty]=tileAt(x,z,15), id=tx+"/"+ty;
+      if(done.has(id)) continue; done.add(id);
+      const steps=buildTile(local,decodeTile(await fetchTile(15,tx,ty),LAYERS),tx,ty,15); while(!steps.next().done);
+    }
+    const landings=[];
+    for(const list of local.nodes.values()) for(const n of list){
+      const {off,s}=along(b,n.x,n.z); if(off>70) continue;
+      if(n.edges.some(e=>e.bridge) && n.edges.some(e=>!e.bridge)) landings.push(`${Math.round(s)}m h${n.y.toFixed(1)} ${n.edges.find(e=>e.bridge).cls}`);
+    }
+    say(`${b.name}: length ${Math.round(b.first+b.second)} m, landings ${landings.sort((a,c)=>parseInt(a)-parseInt(c)).join(", ")}`);
+    const paths=[]; for(const t of local.tiles.values()) for(const e of t.edges) if(e.bridge && ["path","pedestrian"].includes(e.cls)) for(const p of [e.pts[0],e.pts.at(-1)]){ const {off,s}=along(b,p[0],p[2]); if(off<60) paths.push([Math.round(s),Math.round(off),p[1].toFixed(1)]); }
+    paths.sort((a,c)=>a[0]-c[0]); say(`  footpath from ${paths[0]} to ${paths.at(-1)} (${paths.length} points)`);
+    const [ax,az]=b.path[0], [cx,cz]=b.path[2], way=findWay(local,{x:ax,y:0,z:az},{x:cx,z:cz});
+    const p={x:way.points[0][0],y:0,z:way.points[0][2]}; let i=1,k=0,top=0,why="";
+    for(;k<40000 && i<way.points.length;k++){
+      const g=way.points[i], d=Math.hypot(g[0]-p.x,g[2]-p.z); if(d<1.2){ i++; continue; }
+      const v=Math.min(.35,d), hit=local.collide(p.x+(g[0]-p.x)/d*v,p.z+(g[2]-p.z)/d*v,.42), floor=local.surface(hit.x,hit.z,p.y,.3);
+      if(floor===null){ why="blocked"; break; } if(Math.hypot(hit.x-p.x,hit.z-p.z)<.02){ why="wall"; break; }
+      p.x=hit.x; p.z=hit.z; p.y=floor; top=Math.max(top,floor);
+    }
+    const here=along(b,p.x,p.z);
+    say(`  walk ${way.complete?"route found":"NO ROUTE"}, ${i>=way.points.length?"arrived":"stopped "+why} at ${Math.round(here.s)} m off ${Math.round(here.off)}, highest ${top.toFixed(0)} m, now h${p.y.toFixed(1)}`);
+    if(!way.complete || i<way.points.length) trouble++;
   }
   // Every train on every line runs one full trip under the automatic driver.
   let trips=0, late=0;
