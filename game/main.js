@@ -359,14 +359,14 @@ function stand(){if(!P.seat) return;const s=P.seat;s.taken=null;P.seat=null;P.x=
 
 // ---------- input ----------
 const keys={},stick={x:0,y:0,id:null,ox:0,oy:0};
-let touchMode=false,runToggle=false,lookId=null,lx=0,ly=0,drag=false;
+let touchMode=false,runToggle=false,lookId=null,lx=0,ly=0,drag=false,wheelT=0,wheelDir=0;
 function lock(){if(AUTO||touchMode) return;try{const p=canvas.requestPointerLock();if(p&&p.catch) p.catch(()=>{});}catch{}}
 function pressUse(){if(G.paused||!playing()) return;if(G.act&&!G.act.hold) G.act.fn();}
 function togglePhone(){if(!playing()) return;P.phone=!P.phone;$("phone").classList.toggle("open",P.phone);if(P.phone) phoneFill();}
 function toggleMute(){sound.mute(!sound.muted);toast(sound.muted?"Sound off":"Sound on");}
 function pause(on){
   if(on&&!playing()) return;
-  G.paused=on;$("pause").classList.toggle("hide",!on);
+  G.paused=on;wheelT=0;$("pause").classList.toggle("hide",!on);
   if(on) document.exitPointerLock?.(); else lock();
 }
 addEventListener("keydown",e=>{
@@ -383,13 +383,24 @@ addEventListener("keydown",e=>{
   else if(/^(Digit|Numpad)[1-3]$/.test(e.code)) answer(+e.code.slice(-1)-1);
 });
 addEventListener("keyup",e=>{keys[e.code]=false;});
-addEventListener("blur",()=>{for(const k in keys) keys[k]=false;});
+addEventListener("blur",()=>{for(const k in keys) keys[k]=false;wheelT=0;});
 document.addEventListener("mousemove",e=>{
   if(G.paused||!playing()) return;
   if(document.pointerLockElement===canvas||drag){P.yaw-=e.movementX*.0023;P.pitch=clamp(P.pitch-e.movementY*.0023,-1.25,1.25);}
 });
 canvas.addEventListener("mousedown",()=>{if(!playing()||touchMode) return;drag=true;if(!document.pointerLockElement) lock();});
 addEventListener("mouseup",()=>{drag=false;});
+// Roll the mouse wheel to walk: away from you goes forward, toward you backs up. Keep rolling to keep walking.
+addEventListener("wheel",e=>{
+  if(!playing()||G.paused||e.ctrlKey) return;
+  if(e.target&&e.target.closest&&e.target.closest("#phone")) return;   // the phone panel scrolls its own text
+  e.preventDefault();
+  const px=Math.abs(e.deltaY)*(e.deltaMode===1?33:e.deltaMode===2?400:1);
+  if(px<1) return;
+  const d=e.deltaY<0?1:-1;
+  if(d!==wheelDir){wheelDir=d;wheelT=0;}
+  wheelT=Math.min(wheelT+clamp(px/100,.12,1)*.45,1.4);
+},{passive:false});
 document.addEventListener("pointerlockchange",()=>{
   if(document.pointerLockElement===canvas){locked=true;return;}
   if(locked&&playing()&&!G.paused) pause(true);
@@ -454,6 +465,7 @@ function movePlayer(dt){
   let f=stick.y,s=stick.x;
   if(keys.KeyW||keys.ArrowUp) f+=1;if(keys.KeyS||keys.ArrowDown) f-=1;
   if(keys.KeyD||keys.ArrowRight) s+=1;if(keys.KeyA||keys.ArrowLeft) s-=1;
+  if(wheelT>0){wheelT-=dt;f=clamp(f+wheelDir,-1,1);}
   let mag=Math.hypot(f,s);
   if(P.seat){if(mag>.4) stand(); else{P.moving=0;return;}}
   if(mag>1){f/=mag;s/=mag;mag=1;}
