@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+ <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1430"/><stop offset=".62" stop-color="#7a2f3a"/><stop offset="1" stop-color="#e2793a"/></linearGradient>
+ <linearGradient id="steel" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8f979f"/><stop offset=".5" stop-color="#e6eaee"/><stop offset="1" stop-color="#8f979f"/></linearGradient>
+ <radialGradient id="lamp"><stop offset="0" stop-color="#fffbe6"/><stop offset=".55" stop-color="#ffd76a"/><stop offset="1" stop-color="#ffd76a" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="512" height="512" fill="url(#sky)"/>
+<g transform="translate(256 256) scale(0.74) translate(-256 -256)">
+ <g fill="#0c0d0f" opacity=".82"><rect x="20" y="250" width="54" height="150"/><rect x="84" y="205" width="46" height="195"/><rect x="382" y="222" width="50" height="178"/><rect x="442" y="262" width="52" height="138"/></g>
+ <path d="M156 470 L236 388 H276 L356 470 Z" fill="#0c0d0f"/>
+ <path d="M196 470 L244 400 M316 470 L268 400" stroke="#c9ced3" stroke-width="7" fill="none"/>
+ <rect x="126" y="92" width="260" height="304" rx="38" fill="url(#steel)"/>
+ <rect x="126" y="92" width="260" height="304" rx="38" fill="none" stroke="#0c0d0f" stroke-width="10"/>
+ <rect x="150" y="116" width="212" height="46" rx="10" fill="#0c0d0f"/>
+ <rect x="170" y="128" width="172" height="22" rx="4" fill="#ffc400"/>
+ <rect x="150" y="176" width="94" height="112" rx="12" fill="#12202a"/><rect x="268" y="176" width="94" height="112" rx="12" fill="#12202a"/>
+ <path d="M160 186 h46 l-34 92 h-12 z M278 186 h46 l-34 92 h-12 z" fill="#5b87a3" opacity=".5"/>
+ <rect x="126" y="304" width="260" height="16" fill="#ffc400"/>
+ <circle cx="180" cy="352" r="34" fill="url(#lamp)"/><circle cx="332" cy="352" r="34" fill="url(#lamp)"/>
+ <circle cx="180" cy="352" r="13" fill="#fffdf0"/><circle cx="332" cy="352" r="13" fill="#fffdf0"/>
+ <rect x="226" y="338" width="60" height="28" rx="6" fill="#0c0d0f"/>
+</g></svg>
