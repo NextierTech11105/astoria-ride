@@ -87,15 +87,17 @@ function slice(pts,from,to){
 }
 
 const PALETTE=[[.80,.50,.40],[.86,.79,.66],[.60,.45,.39],[.66,.76,.84],[.79,.75,.70],[.72,.42,.35],[.90,.86,.78]];
-function* buildTile(world,layers,tx,ty,zoom){
+// kind: "near" is a full block, "far" is only its towers for the skyline, "ground" is distant land and water.
+function* buildTile(world,layers,tx,ty,zoom,kind="near"){
   const size=tileSpan(zoom), [ox,oz]=tileCorner(tx,ty,zoom);
-  const near=zoom===15;
+  const near=kind==="near";
   const tile={id:zoom+"/"+tx+"/"+ty,x:ox,z:oz,size,touched:new Set(),edges:[],water:[],stats:{buildings:0,roads:0,bridges:0,rail:0,nodes:0}};
   const scale=lines=>lines.map(l=>l.map(p=>[p[0]*size,p[1]*size]));
   const out={park:mesh(),water:mesh(),curb:mesh(),road:mesh(),path:mesh(),paint:mesh(),deck:mesh(),wood:mesh(),steel:mesh(),roof:mesh(),shop:mesh(),
     walls:[mesh(),mesh(),mesh(),mesh()],far:new Map()};
   tile.meshes=out;
   const WHITE=[1,1,1];
+  if(kind==="far"){ yield* buildings(); return tile; }
 
   for(const f of layers.water||[]) if(f.type===3) for(const poly of polygons(scale(f.lines))){
     tile.water.push(poly);
@@ -161,7 +163,6 @@ function* buildTile(world,layers,tx,ty,zoom){
   yield;
   if(!near){
     for(const l of lines) ribbon(out.road,l.pts,l.w,WHITE,10);
-    yield* buildings();
     return tile;
   }
 
@@ -314,14 +315,14 @@ function* buildTile(world,layers,tx,ty,zoom){
     for(const f of layers.building||[]){
       if(f.type!==3 || f.p.extrude!=="true" || f.p.underground==="true") continue;
       const height=Math.max(3,f.p.height||6), base=f.p.min_height||0;
-      if(!near && height<24) continue;
+      if(!near && height<26) continue;
       for(const rings of polygons(scale(f.lines))){
         const ring=rings[0], cx=ring.reduce((s,p)=>s+p[0],0)/ring.length, cz=ring.reduce((s,p)=>s+p[1],0)/ring.length;
         // Same building, same look, in every tile that holds part of it.
         const seed=f.id??Math.round(height*10), r=hash(seed+Math.round((cx+ox)/40),Math.round((cz+oz)/40));
-        const kind=height>75?(r<.62?3:1):height>32?(r<.3?3:r<.65?1:0):Math.floor(r*3);
+        const style=height>75?(r<.62?3:1):height>32?(r<.3?3:r<.65?1:0):Math.floor(r*3);
         const tone=.82+hash(seed,7)*.34;
-        const pick=PALETTE[kind===3?3:kind===0?(r<.17?5:0):kind===1?(r<.5?1:6):(r<.8?2:4)];
+        const pick=PALETTE[style===3?3:style===0?(r<.17?5:0):style===1?(r<.5?1:6):(r<.8?2:4)];
         const color=pick.map(c=>Math.min(1.15,c*tone));
         let target=out;
         if(!near){
@@ -329,7 +330,7 @@ function* buildTile(world,layers,tx,ty,zoom){
           if(!out.far.has(key)) out.far.set(key,{walls:[mesh(),mesh(),mesh(),mesh()],roof:mesh()});
           target=out.far.get(key);
         }
-        const wall=target.walls[kind], shopFront=near && base<1 && height>6.5 && hash(seed,3)<(height>32?.8:.5);
+        const wall=target.walls[style], shopFront=near && base<1 && height>6.5 && hash(seed,3)<(height>32?.8:.5);
         for(const loop of rings) for(let i=0;i<loop.length;i++){
           const cut=clipSegment(loop[i],loop[(i+1)%loop.length],size);
           if(!cut) continue;
@@ -355,10 +356,10 @@ function* buildTile(world,layers,tx,ty,zoom){
           }
           face(wall,y,height,u,u+(len<1.6?.02:bays),(y-base)/13.6,floors/4,y>1 || !near ? .92 : .66);
           if(near && base<2.2){
-            world.put(tile,"wall",a[0]+ox,a[1]+oz,b[0]+ox,b[1]+oz,1.2,{tile,ax:a[0]+ox,az:a[1]+oz,bx:b[0]+ox,bz:b[1]+oz,nx,nz});
+            world.put(tile,"wall",a[0]+ox,a[1]+oz,b[0]+ox,b[1]+oz,1.2,{tile,ax:a[0]+ox,az:a[1]+oz,bx:b[0]+ox,bz:b[1]+oz,nx,nz,top:height});
           }
         }
-        const top=kind===3?[.56,.60,.64]:[.70*tone,.66*tone,.60*tone];
+        const top=style===3?[.56,.60,.64]:[.70*tone,.66*tone,.60*tone];
         const triangles=flatPolygon(target.roof,rings,height,top,10);
         if(cx>=0 && cz>=0 && cx<size && cz<size) tile.stats.buildings++;
         if(!near || cx<0 || cz<0 || cx>=size || cz>=size || !triangles.length) continue;
@@ -374,7 +375,7 @@ function* buildTile(world,layers,tx,ty,zoom){
           if(r<.5) block(out.steel,x+2.4,height,z+1,2.2,2.5,2.8,0,[.60,.50,.43]);
         }
       }
-      if(++count%45===0) yield;
+      if(++count%(near?45:200)===0) yield;
     }
   }
   function* props(){

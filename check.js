@@ -8,15 +8,14 @@
   if(query.get("check")!=="lines") for(const [name,at] of [...PLACES,["Queensboro Plaza",[-73.9402,40.7508]]]){
     const [x,z]=toXZ(at), [tx,ty]=tileAt(x,z,15), began=performance.now();
     try{
-      const raw=await fetchTile(15,tx,ty), layers=decodeTile(raw,LAYERS), local=newWorld();
+      const raw=await fetchTile(15,tx,ty), layers=decodeTile(raw,LAYERS.near), local=newWorld();
       const steps=buildTile(local,layers,tx,ty,15); let step,longest=0;
       for(;;){ const t=performance.now(); step=steps.next(); longest=Math.max(longest,performance.now()-t); if(step.done) break; }
       const tile=step.value, tri=Object.values(tile.meshes).flat().filter(m=>m.index).reduce((n,m)=>n+m.index.length/3,0);
-      const far=decodeTile(await fetchTile(13,...tileAt(x,z,13)),["building"]).building||[];
       const props={}; for(const key of tile.touched) for(const p of local.cells.get(key).prop) props[p.kind]=(props[p.kind]||0)+1;
       const rails={}; for(const f of layers.road||[]) if(/rail/.test(f.p.class)) rails[f.p.type+"/"+f.p.structure]=(rails[f.p.type+"/"+f.p.structure]||0)+1;
       say(`${name}: ${Math.round(raw.byteLength/1024)} KB, ${tile.stats.buildings} buildings, tallest ${Math.max(...(layers.building||[]).map(f=>f.p.height||0))} m, ${tile.stats.roads} streets, ${tile.stats.nodes} corners, ${Math.round(tri/1000)}k triangles, longest slice ${Math.round(longest)} ms, total ${Math.round(performance.now()-began)} ms`);
-      say(`  far towers ${far.filter(f=>f.p.height>=24).length} | props ${JSON.stringify(props)} | rail ${JSON.stringify(rails)}`);
+      say(`  props ${JSON.stringify(props)} | rail ${JSON.stringify(rails)}`);
       // Walkers head for random corners by the street network, pushing against real walls.
       let stuck=0, wet=0, walked=0, arrived=0; const edges=tile.edges.filter(e=>!FAST.has(e.cls) && !e.bridge), spots=[];
       for(let robot=0;robot<12;robot++){
@@ -27,7 +26,7 @@
         for(let k=0;k<6000 && i<way.points.length;k++){
           const g=way.points[i], d=Math.hypot(g[0]-p.x,g[2]-p.z);
           if(d<1.2){ i++; continue; }
-          const v=Math.min(.35,d), hit=local.collide(p.x+(g[0]-p.x)/d*v,p.z+(g[2]-p.z)/d*v,.42), moved=Math.hypot(hit.x-p.x,hit.z-p.z);
+          const v=Math.min(.35,d), hit=local.collide(p.x+(g[0]-p.x)/d*v,p.z+(g[2]-p.z)/d*v,.42,p.y), moved=Math.hypot(hit.x-p.x,hit.z-p.z);
           const floor=local.surface(hit.x,hit.z,p.y,.3); if(floor===null){ wet++; spots.push([p.x,p.z]); break; }
           still=moved<.08?still+1:0; if(still>25){ stuck++; spots.push([p.x,p.z]); break; }
           walked+=moved; p.x=hit.x; p.z=hit.z; p.y=floor;
@@ -39,17 +38,13 @@
       plan(name,tile,layers);
     }catch(error){ trouble++; say(`${name}: FAILED ${error.stack||error}`); }
   }
-  for(const zoom of [13,14]) for(const name of ["Times Square","Astoria"]){
-    const raw=await fetchTile(zoom,...tileAt(...toXZ(PLACES.find(p=>p[0]===name)[1]),zoom)), list=decodeTile(raw,["building"]).building||[];
-    say(`Skyline z${zoom} ${name}: ${Math.round(raw.byteLength/1024)} KB, ${list.length} buildings, ${list.filter(f=>f.p.height>=24).length} over 24 m`);
-  }
   // Walk each East River bridge end to end on its real path.
   for(const b of BRIDGES){
     const local=newWorld(), done=new Set();
     for(let s=0;s<=1;s+=.05) for(const [q,r] of [[0,1],[1,2]]){
       const x=b.path[q][0]+(b.path[r][0]-b.path[q][0])*s, z=b.path[q][1]+(b.path[r][1]-b.path[q][1])*s, [tx,ty]=tileAt(x,z,15), id=tx+"/"+ty;
       if(done.has(id)) continue; done.add(id);
-      const steps=buildTile(local,decodeTile(await fetchTile(15,tx,ty),LAYERS),tx,ty,15); while(!steps.next().done);
+      const steps=buildTile(local,decodeTile(await fetchTile(15,tx,ty),LAYERS.near),tx,ty,15); while(!steps.next().done);
     }
     const landings=[];
     for(const list of local.nodes.values()) for(const n of list){
@@ -78,7 +73,7 @@
     const p={x:way.points[0][0],y:0,z:way.points[0][2]}; let i=1,k=0,top=0,why="";
     for(;k<40000 && i<way.points.length;k++){
       const g=way.points[i], d=Math.hypot(g[0]-p.x,g[2]-p.z); if(d<1.2){ i++; continue; }
-      const v=Math.min(.35,d), hit=local.collide(p.x+(g[0]-p.x)/d*v,p.z+(g[2]-p.z)/d*v,.42), floor=local.surface(hit.x,hit.z,p.y,.3);
+      const v=Math.min(.35,d), hit=local.collide(p.x+(g[0]-p.x)/d*v,p.z+(g[2]-p.z)/d*v,.42,p.y), floor=local.surface(hit.x,hit.z,p.y,.3);
       if(floor===null){ why="blocked"; break; } if(Math.hypot(hit.x-p.x,hit.z-p.z)<.02){ why="wall"; break; }
       p.x=hit.x; p.z=hit.z; p.y=floor; top=Math.max(top,floor);
     }

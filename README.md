@@ -24,7 +24,7 @@ The wire lists sources and failed checks. A ride uses recent topics to set the s
 - **Keys:** WASD to walk or drive, Shift to run, Space to jump, drag to look, E to use, V for train views, F to drive, H for the horn, M for the map, T for time of day. On a phone, use the stick on the left and drag on the right.
 - `tiles.js` reads Mapbox Streets v8 vector tiles as you move. `world.js` turns each one into streets, buildings, walls and a walking network. `metro.js` lays track and runs trains. `art.js` draws everything. `open.js` is the game.
 - `subway.js` is generated from MTA GTFS weekday patterns and the MTA station list. Late-night and rare variants are left out.
-- Streets are flat, as the map has no ground height. The four East River bridges have a hand-set climb. Station layouts, facades and shop names are invented. Every platform has two tracks, and trains don't follow the live timetable.
+- Streets are flat, as the map has no ground height. The four East River bridges have a hand-set climb, with subway tracks on a lower deck. Station layouts, facades and shop names are invented. Every platform has two tracks, and trains don't follow the live timetable.
 - `city.html?check` loads live tiles for eight places, sends robot walkers through them and reports anywhere they get stuck. It needs no 3D graphics.
 - Mapbox bills vector tiles to the account that owns the token. Restrict the token to the site's address in the Mapbox dashboard.
 

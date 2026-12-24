@@ -21,7 +21,7 @@ let fetchTile=async(zoom,x,y)=>{
   if(!reply.ok) throw new Error("Mapbox tile "+reply.status);
   return reply.arrayBuffer();
 };
-const LAYERS=["building","road","water","landuse"];
+const LAYERS={near:["building","road","water","landuse"],far:["building"],ground:["road","water","landuse"]}, RANK={near:0,ground:1,far:2};
 const shown=new Map(), waiting=[];
 let building=null, tileTrouble=0;
 const focus={x:0,z:0};
@@ -31,22 +31,25 @@ function wantTiles(){
   for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){
     const [x,z]=tileCorner(nx+i,nz+j,15);
     const away=Math.hypot(clamp(focus.x,x,x+size)-focus.x,clamp(focus.z,z,z+size)-focus.z);
-    if(away<(phone?430:620)) want.push([15,nx+i,nz+j,away]);
+    if(away<(phone?430:620)) want.push([15,nx+i,nz+j,away,"near"]);
   }
   const [fx,fz]=tileAt(focus.x,focus.z,13);
-  for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) want.push([13,fx+i,fz+j,900+Math.abs(i)+Math.abs(j)]);
+  for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++) want.push([13,fx+i,fz+j,900+Math.abs(i)+Math.abs(j),"ground"]);
+  // The wide zooms leave most buildings out, so the skyline comes from full tiles, towers only.
+  const ring=phone?2:3;
+  for(let i=-ring;i<=ring;i++) for(let j=-ring;j<=ring;j++) want.push([15,nx+i,nz+j,2000+Math.hypot(i,j),"far"]);
   want.sort((a,b)=>a[3]-b[3]);
   waiting.length=0;
-  for(const [zoom,x,y] of want){
-    const id=zoom+"/"+x+"/"+y;
-    if(!shown.has(id)) shown.set(id,{id,zoom,x,y,state:"queued"});
+  for(const [zoom,x,y,,kind] of want){
+    const id=(kind==="far"?"far":zoom)+"/"+x+"/"+y;
+    if(!shown.has(id)) shown.set(id,{id,zoom,x,y,kind,state:"queued"});
     const t=shown.get(id);
     if(t.state==="queued" || (t.state==="failed" && performance.now()>t.retry)) waiting.push(t);
   }
   for(const t of [...shown.values()]){
     const span=tileSpan(t.zoom), [x,z]=tileCorner(t.x,t.y,t.zoom);
     const away=Math.hypot(clamp(focus.x,x,x+span)-focus.x,clamp(focus.z,z,z+span)-focus.z);
-    if(away>(t.zoom===15?1050:5200)) forget(t);
+    if(away>{near:1050,far:phone?2600:3600,ground:5200}[t.kind]) forget(t);
   }
   let busy=[...shown.values()].filter(t=>t.state==="loading").length;
   while(busy<4 && waiting.length){ load(waiting.shift()); busy++; }
@@ -56,7 +59,7 @@ async function load(t){
   try{
     const data=await fetchTile(t.zoom,t.x,t.y);
     if(!shown.has(t.id)) return;
-    t.layers=data?decodeTile(data,LAYERS):{};
+    t.layers=data?decodeTile(data,LAYERS[t.kind]):{};
     t.state="decoded"; tileTrouble=0;
   }catch(error){
     console.warn(error);
@@ -70,16 +73,16 @@ function buildSome(budget){
   const end=performance.now()+budget;
   while(performance.now()<end){
     if(!building){
-      const t=[...shown.values()].filter(t=>t.state==="decoded").sort((a,b)=>b.zoom-a.zoom || tileAway(a)-tileAway(b))[0];
+      const t=[...shown.values()].filter(t=>t.state==="decoded").sort((a,b)=>RANK[a.kind]-RANK[b.kind] || tileAway(a)-tileAway(b))[0];
       if(!t) return;
-      building={t,steps:buildTile(world,t.layers,t.x,t.y,t.zoom)};
+      building={t,steps:buildTile(world,t.layers,t.x,t.y,t.zoom,t.kind)};
       t.state="building";
     }
     const {t,steps}=building, step=steps.next();
     if(!step.done) continue;
     building=null;
     t.layers=null;
-    if(!shown.has(t.id)){ world.drop(t.id); continue; }
+    if(!shown.has(t.id)){ if(t.kind==="near") world.drop(t.id); continue; }
     t.tile=step.value; t.state="ready";
     if(scene) hang(t);
     syncFar();
@@ -88,13 +91,13 @@ function buildSome(budget){
 const tileAway=t=>{ const s=tileSpan(t.zoom),[x,z]=tileCorner(t.x,t.y,t.zoom); return Math.hypot(x+s/2-focus.x,z+s/2-focus.z); };
 function forget(t){
   shown.delete(t.id);
-  world.drop(t.id);
+  if(t.kind==="near") world.drop(t.id);
   if(t.group){ streets.remove(t.group); t.group.traverse(o=>o.geometry?.dispose()); }
   syncFar();
 }
 // Far towers step aside once the detailed block is standing.
 function syncFar(){
-  for(const t of shown.values()) if(t.zoom===13 && t.group){
+  for(const t of shown.values()) if(t.kind==="far" && t.group){
     for(const block of t.group.children) if(block.userData.near) block.visible=shown.get("15/"+block.userData.near)?.state!=="ready";
   }
 }
@@ -103,7 +106,7 @@ function syncFar(){
 let renderer, scene, camera, streets, below, sun, sky, ambient, env, mats, pmrem;
 const TIMES=[
   {name:"Sunset",top:0x3f78b5,low:0xffc58c,glow:0xffa04f,sun:0xffc07a,power:3.3,dir:[-.80,.36,.30],up:0xcfe0f4,down:0x9a7d62,fill:2.1,fog:0xe9bd98,haze:.00062,lit:.42,expo:1.02,lamps:1},
-  {name:"Night",top:0x050b1c,low:0x35406b,glow:0x5868a5,sun:0x8ea9e6,power:.65,dir:[.45,.7,-.35],up:0x5570a8,down:0x2c2a35,fill:1.0,fog:0x1f294a,haze:.00085,lit:1.5,expo:1.15,lamps:1},
+  {name:"Night",top:0x050b1c,low:0x35406b,glow:0x5868a5,sun:0x8ea9e6,power:.65,dir:[.45,.7,-.35],up:0x5570a8,down:0x2c2a35,fill:1.7,fog:0x1f294a,haze:.00085,lit:1.5,expo:1.15,lamps:1},
   {name:"Day",top:0x2f7fd6,low:0xcfe6f7,glow:0xffffff,sun:0xfff3de,power:3.4,dir:[-.42,.82,.38],up:0xdcecff,down:0xa59b8d,fill:1.5,fog:0xc6dbea,haze:.00045,lit:0,expo:.92,lamps:0}
 ];
 let clock=0;
@@ -123,7 +126,7 @@ function startScene(){
   sun.castShadow=true;
   sun.shadow.mapSize.setScalar(phone?1024:2048);
   const s=sun.shadow.camera; s.left=s.bottom=-95; s.right=s.top=95; s.near=10; s.far=620;
-  sun.shadow.bias=-.0006; sun.shadow.normalBias=.35;
+  sun.shadow.bias=-.0006; sun.shadow.normalBias=.14;
   scene.add(sun,sun.target);
   sky=new T.Mesh(new T.SphereGeometry(7000,32,18),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,depthTest:false,fog:false,
     uniforms:{top:{value:new T.Color()},low:{value:new T.Color()},glow:{value:new T.Color()},dir:{value:new T.Vector3()},stars:{value:0}},
@@ -198,7 +201,7 @@ const ORDER={park:4,water:5,curb:6,road:7,path:7,paint:8};
 function hang(t){
   const {meshes,x,z,size}=t.tile, group=t.group=new T.Group();
   group.position.set(x,0,z);
-  const near=t.zoom===15;
+  const near=t.kind==="near";
   const add=(m,material,parent=group,order=10,cast=false)=>{
     if(!m.index.length) return;
     const part=new T.Mesh(geometry(m),material);
@@ -619,7 +622,7 @@ function onStreet(dt){
   const [dx,dz]=walk(dt), steps=Math.ceil(Math.hypot(dx,dz)/.3)||1;
   for(let i=0;i<steps;i++){
     for(const [mx,mz] of [[dx/steps,0],[0,dz/steps]]){
-      const hit=world.collide(P.x+mx,P.z+mz,.42);
+      const hit=world.collide(P.x+mx,P.z+mz,.42,P.y);
       if(Math.hypot(hit.x-P.x,hit.z-P.z)>1.2) continue;
       if(world.surface(hit.x,hit.z,P.y,.1)===null) continue;
       P.x=hit.x; P.z=hit.z;

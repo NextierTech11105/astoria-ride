@@ -25,14 +25,15 @@ test("clips at tile edges",()=>{
 });
 test("walls stop a walker from either side",()=>{
   const w=newWorld(), tile={touched:new Set()};
-  w.put(tile,"wall",0,0,10,0,1.2,{tile,ax:0,az:0,bx:10,bz:0,nx:0,nz:-1});
+  w.put(tile,"wall",0,0,10,0,1.2,{tile,ax:0,az:0,bx:10,bz:0,nx:0,nz:-1,top:9});
   assert.ok(Math.abs(w.collide(5,-.1,.42).z+.42)<1e-6);
   assert.ok(w.collide(5,.1,.42).z<-.4);
+  assert.equal(w.collide(5,-.1,.42,20).z,-.1);
 });
 test("bridges climb from the street and come back down",()=>{
   for(const b of BRIDGES){
     assert.ok(bridgeHeight(...b.path[0])<.5 && bridgeHeight(...b.path[2])<.5,b.name);
-    assert.ok(bridgeHeight(...b.path[1])>30,b.name);
+    assert.ok(bridgeHeight(...b.path[1])>25,b.name);
   }
 });
 test("every train stops at every platform on its line, both ways",()=>{

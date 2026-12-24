@@ -134,15 +134,17 @@ function clipLine(line,size){
 }
 
 // Mapbox marks a road as a bridge but not how high it is. The East River crossings get a
-// profile: street level at each end, climbing to the deck. Coordinates are approximate.
+// profile: street level at each end, climbing to the deck. End points were traced from
+// the bridge footpaths in the map (city.html?check=lines); heights are approximate.
 const BRIDGES=[
-  {name:"Brooklyn Bridge",ends:[[-74.0040,40.7124],[-73.9887,40.6985]],middle:[-73.9969,40.7061],span:486,deck:38,tower:84,stone:true},
-  {name:"Manhattan Bridge",ends:[[-73.9954,40.7163],[-73.9862,40.6979]],middle:[-73.9908,40.7075],span:448,deck:41,tower:98,color:0x3f77a8},
-  {name:"Williamsburg Bridge",ends:[[-73.9868,40.7185],[-73.9577,40.7105]],middle:[-73.9722,40.7135],span:488,deck:41,tower:95,color:0x8b9396},
-  {name:"Queensboro Bridge",ends:[[-73.9640,40.7611],[-73.9390,40.7497]],middle:[-73.9545,40.7568],span:620,deck:40,tower:100,color:0xa99c84}
+  {name:"Brooklyn Bridge",ends:[[-74.00066,40.70913],[-73.99201,40.70229]],middle:[-73.9969,40.7061],span:486,deck:30,tower:80,stone:true},
+  {name:"Manhattan Bridge",ends:[[-73.99441,40.71443],[-73.98625,40.69981]],middle:[-73.9908,40.7075],span:448,deck:41,tower:98,color:0x3f77a8},
+  {name:"Williamsburg Bridge",ends:[[-73.98426,40.71713],[-73.96050,40.71028]],middle:[-73.9722,40.7135],span:488,deck:41,tower:95,color:0x8b9396},
+  {name:"Queensboro Bridge",ends:[[-73.96300,40.76030],[-73.94000,40.75070]],middle:[-73.9545,40.7568],span:620,deck:40,tower:100,color:0xa99c84}
 ].map(b=>{
-  const a=toXZ(b.ends[0]), c=toXZ(b.ends[1]), m=toXZ(b.middle);
-  return {...b,path:[a,m,c],first:Math.hypot(m[0]-a[0],m[1]-a[1]),second:Math.hypot(c[0]-m[0],c[1]-m[1])};
+  const a=toXZ(b.ends[0]), c=toXZ(b.ends[1]), n=toXZ(b.middle), dx=c[0]-a[0], dz=c[1]-a[1];
+  const t=((n[0]-a[0])*dx+(n[1]-a[1])*dz)/(dx*dx+dz*dz), m=[a[0]+dx*t,a[1]+dz*t], long=Math.hypot(dx,dz);
+  return {...b,path:[a,m,c],first:long*t,second:long*(1-t)};
 });
 const ease=t=>{ t=Math.max(0,Math.min(1,t)); return t*t*(3-2*t); };
 function along(bridge,x,z){
@@ -159,9 +161,10 @@ function along(bridge,x,z){
 function bridgeHeight(x,z){
   for(const b of BRIDGES){
     const {off,s}=along(b,x,z);
-    if(off>75) continue;
+    if(off>90) continue;
     const near=b.first-b.span/2, far=b.second-b.span/2;
-    return b.deck*(s<b.first?ease(s/near):ease((b.first+b.second-s)/far));
+    // Ramps that peel away come down as they leave the bridge.
+    return b.deck*(s<b.first?ease(s/near):ease((b.first+b.second-s)/far))*ease((90-off)/50);
   }
   return 0;
 }
@@ -255,11 +258,12 @@ function newWorld(){
     return y<2.4 && !inWater(x,z)?0:null;
   }
   // Pushes a circle out of building walls. Runs a few passes for corners.
-  function collide(x,z,radius){
+  function collide(x,z,radius,y=0){
     let touched=false;
     for(let pass=0;pass<3;pass++){
       let moved=false;
       for(const wall of at("wall",x,z)){
+        if(wall.top<y+.5) continue; // walking over a roof on a bridge
         const hit=distanceTo(wall,x,z);
         const side=(x-wall.ax)*wall.nx+(z-wall.az)*wall.nz;
         if(hit.d>=radius) continue;
