@@ -5,7 +5,7 @@
   const say=text=>{ document.getElementById("report").textContent+=text+"\n"; };
   try{ await readyToken(); }catch(error){ return say("FAILED token: "+error.message); }
   let trouble=0;
-  for(const [name,at] of [...PLACES,["Queensboro Plaza",[-73.9402,40.7508]]]){
+  if(query.get("check")!=="lines") for(const [name,at] of [...PLACES,["Queensboro Plaza",[-73.9402,40.7508]]]){
     const [x,z]=toXZ(at), [tx,ty]=tileAt(x,z,15), began=performance.now();
     try{
       const raw=await fetchTile(15,tx,ty), layers=decodeTile(raw,LAYERS), local=newWorld();
@@ -57,6 +57,21 @@
       if(n.edges.some(e=>e.bridge) && n.edges.some(e=>!e.bridge)) landings.push(`${Math.round(s)}m h${n.y.toFixed(1)} ${n.edges.find(e=>e.bridge).cls}`);
     }
     say(`${b.name}: length ${Math.round(b.first+b.second)} m, landings ${landings.sort((a,c)=>parseInt(a)-parseInt(c)).join(", ")}`);
+    if(query.get("check")==="lines"){
+      // The longest unbroken footpath over the river, end to end.
+      const far=start=>{ const seen=new Map([[start,[0,null,null]]]), heap=[start]; let best=start;
+        while(heap.length){ heap.sort((p,q)=>seen.get(p)[0]-seen.get(q)[0]); const n=heap.shift(); if(seen.get(n)[0]>seen.get(best)[0]) best=n;
+          for(const e of n.edges) if(e.bridge && !FAST.has(e.cls)){ const m=e.a===n?e.b:e.a, d=seen.get(n)[0]+e.len; if(!seen.has(m)){ seen.set(m,[d,n,e]); heap.push(m); } } }
+        return [best,seen]; };
+      let best=null;
+      const mid=toXZ(b.middle), all=[...local.nodes.values()].flat().filter(n=>Math.hypot(n.x-mid[0],n.z-mid[1])<420 && n.edges.some(e=>e.bridge && !FAST.has(e.cls)));
+      for(const n of all){ const [p]=far(n), [q,seen]=far(p); if(!best || seen.get(q)[0]>best[1].get(best[0])[0]) best=[q,seen]; if(best[1].get(best[0])[0]>1500) break; }
+      if(!best){ say("LINE "+b.name+" none"); continue; }
+      const pts=[]; for(let n=best[0];n;){ const [,prev,e]=best[1].get(n); if(!prev){ pts.push([n.x,n.y,n.z]); break; } pts.push(...(e.a===n?e.pts:[...e.pts].reverse())); n=prev; }
+      const thin=[]; for(const p of pts){ const l=thin.at(-1); if(!l || Math.hypot(p[0]-l[0],p[2]-l[2])>70) thin.push(p); } thin.push(pts.at(-1));
+      say("LINE "+b.name+" "+Math.round(best[1].get(best[0])[0])+"m "+thin.map(p=>toLngLat(p[0],p[2]).map(v=>v.toFixed(5)).join(",")).join(" "));
+      continue;
+    }
     const paths=[]; for(const t of local.tiles.values()) for(const e of t.edges) if(e.bridge && ["path","pedestrian"].includes(e.cls)) for(const p of [e.pts[0],e.pts.at(-1)]){ const {off,s}=along(b,p[0],p[2]); if(off<60) paths.push([Math.round(s),Math.round(off),p[1].toFixed(1)]); }
     paths.sort((a,c)=>a[0]-c[0]); say(`  footpath from ${paths[0]} to ${paths.at(-1)} (${paths.length} points)`);
     const [ax,az]=b.path[0], [cx,cz]=b.path[2], way=findWay(local,{x:ax,y:0,z:az},{x:cx,z:cz});
