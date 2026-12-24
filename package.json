@@ -1,0 +1,21 @@
+{
+  "name": "astoria-ride",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SubQUEST. The game is plain static files with no build step; this file only pins the Capacitor packages that wrap it as a phone app.",
+  "scripts": {
+    "www": "bash scripts/assemble-site.sh www",
+    "android:sync": "bash scripts/assemble-site.sh www && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor-community/text-to-speech": "9.0.0",
+    "@capacitor/android": "9.2.1",
+    "@capacitor/core": "9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1"
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}

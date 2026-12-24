@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>Astoria Ride · Survive the N</title>
+<title>SubQUEST · Survive the N</title>
 <meta name="description" content="A first-person subway survival game. Ride the N from Astoria to Coney Island, get off for missions, and dodge what really happens on the line.">
 <meta name="theme-color" content="#0c0d0f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Astoria Ride">
+<meta name="apple-mobile-web-app-title" content="SubQUEST">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='32' r='30' fill='%23fccc0a'/%3E%3Ctext x='32' y='45' font-family='Helvetica,Arial' font-weight='700' font-size='40' text-anchor='middle' fill='%23111'%3EN%3C/text%3E%3C/svg%3E">
@@ -218,7 +218,7 @@ body.touch #phone{top:10px;bottom:10px;right:calc(10px + env(safe-area-inset-rig
     <div id="prompt" class="hide"></div>
   </div>
   <div id="keys" class="sign">
-    <div><span class="k">W A S D</span>move <span class="k">Shift</span>run</div>
+    <div><span class="k">W A S D</span>move <span class="k">Wheel</span>walk <span class="k">Shift</span>run</div>
     <div><span class="k">E</span>use <span class="k">Space</span>sit <span class="k">Tab</span>phone</div>
     <div><span class="k">M</span>sound <span class="k">Esc</span>pause</div>
   </div>
@@ -247,7 +247,7 @@ body.touch #phone{top:10px;bottom:10px;right:calc(10px + env(safe-area-inset-rig
 
 <div id="menu" class="hide">
   <div class="col">
-    <h1><small><span class="bullet">N</span>ASTORIA · MANHATTAN · CONEY ISLAND</small>Astoria <br>Ride</h1>
+    <h1><small><span class="bullet">N</span>ASTORIA · MANHATTAN · CONEY ISLAND</small>SubQUEST</h1>
     <p class="lede">You are inside the train. Twenty-eight stops, one seat if you are lucky. Get off for jobs, get back on before the doors close, and watch your pockets. The trouble on each stretch follows what the NYPD actually recorded there.</p>
     <div id="roles" role="group" aria-label="Who are you"></div>
     <div class="row">
@@ -265,7 +265,7 @@ body.touch #phone{top:10px;bottom:10px;right:calc(10px + env(safe-area-inset-rig
   <div class="card sign">
     <h2>Paused</h2>
     <ul>
-      <li class="kb"><span class="k">W A S D</span>move · <span class="k">Shift</span>run · mouse to look</li>
+      <li class="kb"><span class="k">W A S D</span>move · <span class="k">Wheel</span>roll to walk · <span class="k">Shift</span>run · mouse to look</li>
       <li class="kb"><span class="k">E</span>use, talk, grab · <span class="k">Space</span>sit or stand</li>
       <li class="kb"><span class="k">Tab</span>phone: your job, the next stop, what happens there</li>
       <li class="kb"><span class="k">1</span><span class="k">2</span><span class="k">3</span>answer when someone asks you something</li>
@@ -287,7 +287,7 @@ body.touch #phone{top:10px;bottom:10px;right:calc(10px + env(safe-area-inset-rig
   </div>
 </div>
 
-<div id="loading"><div class="box"><h1><span class="bullet">N</span>ASTORIA RIDE</h1><div class="bar"><div id="loadbar"></div></div><div id="loadmsg">Getting the train ready</div></div></div>
+<div id="loading"><div class="box"><h1><span class="bullet">N</span>SubQUEST</h1><div class="bar"><div id="loadbar"></div></div><div id="loadmsg">Getting the train ready</div></div></div>
 
 <script>
 // Install as an app: keep the game files on the phone so it opens without a signal. Not used inside the Android or iOS app.

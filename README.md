@@ -1,4 +1,4 @@
-# Astoria Ride · NYC: The Global Circus
+# SubQUEST · NYC: The Global Circus
 
 [Play the game](https://nextiertech11105.github.io/astoria-ride/). Start at Astoria–Ditmars Boulevard, ride the weekday southbound N through all 28 stops, and make a set from the sounds you collect before Coney Island. The 7 at Queensboro Plaza is an optional early ending.
 

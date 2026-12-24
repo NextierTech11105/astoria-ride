@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">SubQUEST</string>
+    <string name="title_activity_main">SubQUEST</string>
+    <string name="package_name">com.astoriaride.game</string>
+    <string name="custom_url_scheme">com.astoriaride.game</string>
+</resources>

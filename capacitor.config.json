@@ -1,0 +1,16 @@
+{
+  "appId": "com.astoriaride.game",
+  "appName": "SubQUEST",
+  "webDir": "www",
+  "backgroundColor": "#07080a",
+  "server": {
+    "androidScheme": "https"
+  },
+  "plugins": {
+    "SystemBars": {
+      "hidden": true,
+      "style": "DARK",
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}

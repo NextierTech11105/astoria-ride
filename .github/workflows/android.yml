@@ -1,0 +1,226 @@
+name: Build Android app
+
+# Builds the Android app from whatever the branch holds when it runs:
+#   1. scripts/assemble-site.sh fills www/ with the first-person game (no classic game, no service worker)
+#   2. Capacitor copies www/ into the committed android/ project
+#   3. Gradle builds an APK and an AAB, signed with the upload key kept in the repository's Actions secrets
+#   4. the APK is published as the one file of the pre-release "android-latest", so the download link never changes:
+#      https://github.com/<owner>/<repo>/releases/download/android-latest/subquest.apk
+# Nothing here touches the public site (that is pages.yml).
+on:
+  push:
+    branches: [main, android-app]
+    paths:
+      - index.html
+      - manifest.webmanifest
+      - CREDITS.md
+      - game/**
+      - assets/**
+      - vendor/**
+      - icons/**
+      - android/**
+      - scripts/**
+      - package.json
+      - package-lock.json
+      - capacitor.config.json
+      - .github/workflows/android.yml
+  workflow_dispatch:
+
+concurrency:
+  group: astoria-android
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  APK_NAME: subquest.apk
+  AAB_NAME: subquest.aab
+  RELEASE_TAG: android-latest
+  APP_ID: com.astoriaride.game
+
+jobs:
+  build:
+    name: Signed APK and AAB
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install the pinned Capacitor packages
+        run: npm ci --no-audit --no-fund
+
+      - name: Assemble the game into www/
+        run: bash scripts/assemble-site.sh www
+
+      - name: Draw the launcher icon and launch screen from icons/icon-512.png
+        id: icons
+        continue-on-error: true
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --disable-pip-version-check pillow
+          "$RUNNER_TEMP/venv/bin/python" scripts/android-icons.py
+
+      - name: Say so when the icon could not be redrawn
+        if: steps.icons.outcome == 'failure'
+        run: echo "::warning title=Launcher icon not redrawn::scripts/android-icons.py failed, so this build uses the icon files committed under android/app/src/main/res."
+
+      - name: Copy the game into the Android project
+        run: npx cap sync android
+
+      # versionCode is this workflow's run number, so each build installs over the one before.
+      # If this file is ever renamed the run number starts again at 1: set the repository variable
+      # ANDROID_VERSION_CODE_OFFSET to the last versionCode that was published and builds keep counting up.
+      - name: Version from the run number
+        env:
+          VERSION_CODE_OFFSET: ${{ vars.ANDROID_VERSION_CODE_OFFSET }}
+        run: |
+          BASE="$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")"
+          echo "APP_VERSION_CODE=$(( ${VERSION_CODE_OFFSET:-0} + GITHUB_RUN_NUMBER ))" >> "$GITHUB_ENV"
+          echo "APP_VERSION_NAME=$BASE.$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      - name: Restore the upload key from the repository secrets
+        id: key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/upload-key.p12"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/upload-key.p12" >> "$GITHUB_ENV"
+            echo "signed=upload" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=Debug-signed build::No ANDROID_KEYSTORE_BASE64 secret in this repository. This APK is signed with a throwaway debug key: it installs, but it cannot update an installed copy and the next build cannot update it."
+            echo "signed=debug" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build the APK and the AAB
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --stacktrace assembleRelease bundleRelease
+
+      - name: Check and describe what was built
+        env:
+          SIGNED: ${{ steps.key.outputs.signed }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+
+          mkdir -p dist
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/$APK_NAME"
+          cp android/app/build/outputs/bundle/release/app-release.aab "dist/$AAB_NAME"
+          APK="dist/$APK_NAME"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          echo "Android build-tools: $BT"
+
+          echo "::group::Package, version, permissions"
+          BADGING="$("$BT/aapt2" dump badging "$APK")"
+          echo "$BADGING" | grep -E "^(package:|sdkVersion|targetSdkVersion|application-label:|launchable-activity|uses-permission|uses-feature|supports-screens|native-code)" || true
+          echo "::endgroup::"
+          echo "$BADGING" | grep -q "^package: name='$APP_ID' " || fail "the APK is not $APP_ID"
+          echo "$BADGING" | grep -q " versionCode='$APP_VERSION_CODE' versionName='$APP_VERSION_NAME'" || fail "the APK does not carry version $APP_VERSION_NAME ($APP_VERSION_CODE)"
+
+          echo "::group::Screen: sideways only"
+          MANIFEST="$("$BT/aapt2" dump xmltree "$APK" --file AndroidManifest.xml)"
+          echo "$MANIFEST" | grep -E "screenOrientation|hardwareAccelerated|appCategory|uses-permission|android.permission" || true
+          echo "::endgroup::"
+          echo "$MANIFEST" | grep -Eq "screenOrientation\(0x0101001e\)=(\(type 0x10\)0x)?6$" || fail "the app is not locked to landscape (sensorLandscape = 6)"
+
+          echo "::group::The game inside the APK"
+          unzip -l "$APK" 'assets/public/*' 'assets/capacitor.*'
+          echo "::endgroup::"
+          LIST="$(unzip -Z1 "$APK")"
+          for f in index.html game/main.js assets/cast.json vendor/three/three.module.min.js vendor/three/GLTFLoader.js manifest.webmanifest; do
+            echo "$LIST" | grep -qx "assets/public/$f" || fail "assets/public/$f is not in the APK"
+          done
+          for f in classic.html sw.js scene.js ride.js blocks.js route.js story.js city.js avatar.js wire.js; do
+            if echo "$LIST" | grep -qx "assets/public/$f"; then fail "$f must not be in the app"; fi
+          done
+
+          echo "::group::Signature"
+          CERTS="$("$BT/apksigner" verify --print-certs "$APK")"
+          echo "$CERTS" | grep -E "certificate (DN|SHA-256 digest)"
+          echo "::endgroup::"
+          APK_CERT="$(echo "$CERTS" | grep -Eo "certificate SHA-256 digest: [0-9a-f]{64}" | head -n 1 | awk '{print $NF}')"
+          [ -n "$APK_CERT" ] || fail "the APK is not signed"
+          if [ "$SIGNED" = "upload" ]; then
+            KEY_CERT="$(keytool -list -v -keystore "$ANDROID_KEYSTORE_FILE" -storetype PKCS12 -storepass:env ANDROID_KEYSTORE_PASSWORD -alias "$ANDROID_KEY_ALIAS" | sed -n 's/^[[:space:]]*SHA256: //p' | head -n 1 | tr -d ':' | tr 'A-F' 'a-f')"
+            [ "$APK_CERT" = "$KEY_CERT" ] || fail "the APK is not signed with the upload key"
+            unzip -Z1 "dist/$AAB_NAME" | grep -Eq "^META-INF/.*\.(RSA|EC)$" || fail "the AAB is not signed"
+            SIGNER="the upload key (certificate SHA-256 $APK_CERT)"
+          else
+            SIGNER="a throwaway debug key: this build cannot update an installed app"
+          fi
+
+          APK_BYTES="$(stat -c %s "$APK")"
+          AAB_BYTES="$(stat -c %s "dist/$AAB_NAME")"
+          APK_MB="$(awk "BEGIN{printf \"%.1f\", $APK_BYTES/1048576}")"
+          WEB_FILES="$(echo "$LIST" | grep -c "^assets/public/")"
+          echo "APK_MB=$APK_MB" >> "$GITHUB_ENV"
+          echo "SIGNER=$SIGNER" >> "$GITHUB_ENV"
+          {
+            echo "### SubQUEST for Android"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Package | \`$APP_ID\` |"
+            echo "| Version | $APP_VERSION_NAME (code $APP_VERSION_CODE) |"
+            echo "| APK | $APK_MB MB ($APK_BYTES bytes), $WEB_FILES game files inside |"
+            echo "| AAB | $AAB_BYTES bytes |"
+            echo "| Signed with | $SIGNER |"
+            echo "| Built from | \`${GITHUB_SHA::12}\` on \`$GITHUB_REF_NAME\` |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the key from the runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload-key.p12"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: subquest-android-${{ github.run_number }}
+          path: |
+            dist/subquest.apk
+            dist/subquest.aab
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish the pre-release android-latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TITLE="SubQUEST for Android (latest build)"
+          {
+            echo "The newest Android build of SubQUEST. This is a test build, not a store release."
+            echo ""
+            echo "**Install:** open this page on the Android phone, tap \`$APK_NAME\`, and allow the browser to install apps when Android asks. A newer build installs over an older one and keeps the saved ride."
+            echo ""
+            echo "- Version $APP_VERSION_NAME (code $APP_VERSION_CODE), $APK_MB MB, package \`$APP_ID\`"
+            echo "- Built from \`${GITHUB_SHA::12}\` on \`$GITHUB_REF_NAME\`: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+            echo "- Signed with $SIGNER"
+            echo "- Needs Android 8 or newer. Asks for no permission beyond the network."
+          } > release-notes.md
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh api --silent -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/$RELEASE_TAG" -f sha="$GITHUB_SHA" -F force=true
+            gh release upload "$RELEASE_TAG" "dist/$APK_NAME" --clobber --repo "$GITHUB_REPOSITORY"
+            gh release edit "$RELEASE_TAG" --prerelease --title "$TITLE" --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$RELEASE_TAG" "dist/$APK_NAME" --prerelease --target "$GITHUB_SHA" --title "$TITLE" --notes-file release-notes.md --repo "$GITHUB_REPOSITORY"
+          fi
+          echo "Download: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/$APK_NAME" | tee -a "$GITHUB_STEP_SUMMARY"
