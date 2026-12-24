@@ -88,7 +88,7 @@ a.tool{display:grid;place-items:center;text-decoration:none;color:#111;backgroun
 <div id="fade"></div>
 <div id="top" hidden>
   <div id="place" class="panel" aria-live="polite"><b id="badge">N</b><div><div id="where"></div><div id="sub"></div></div></div>
-  <div id="tools"><a class="tool" id="rideLink" href="index.html" title="Back to the first-person N train">N</a><button class="tool" id="jobBtn">Get a job</button><button class="tool" id="viewBtn">View</button><button class="tool" id="timeBtn">Sunset</button><button class="tool" id="soundBtn" aria-pressed="true">Sound</button></div>
+  <div id="tools"><a class="tool" id="rideLink" href="index.html" title="Back to the first-person N train">N</a><button class="tool" id="jobBtn">Get a job</button><button class="tool" id="viewBtn">View</button><button class="tool" id="timeBtn" title="Skip ahead: day, sunset, night">5:38 PM</button><button class="tool" id="soundBtn" aria-pressed="true">Sound</button></div>
 </div>
 <button id="mini" hidden aria-label="Open the city map"><canvas width="244" height="244"></canvas></button>
 <div id="wallet" hidden><span id="stars"></span><span id="cash"></span></div>
@@ -118,7 +118,12 @@ a.tool{display:grid;place-items:center;text-decoration:none;color:#111;backgroun
 // Same engine and people files as the ride. The game's own files are plain scripts that share one scope, in this order.
 import * as THREE from "three";
 import {GLTFLoader} from "three/addons/GLTFLoader.js";
-Object.assign(window,{THREE,GLTFLoader});
+// "fresh" keeps the offline copy out of it (sw.js): this page and the save must be from the same build.
+import * as state from "./game/state.js?fresh";
+// The ride keeps an offline copy. Bring it up to this build too, so both pages use one save.
+navigator.serviceWorker?.getRegistration().then(r=>r?.update()).catch(()=>{});
+let store=null; try{ store=localStorage; }catch{}
+Object.assign(window,{THREE,GLTFLoader,SaveGame:{...state,...state.openSave(store)}});
 // A dropped file on a weak signal is asked for again, under a new address so no cache can repeat the failure.
 const load=(name,tries=4)=>new Promise((ok,no)=>{
   const s=document.createElement("script"); s.src=`open/${name}.js${tries<4?"?try="+(5-tries):""}`; s.onload=ok;

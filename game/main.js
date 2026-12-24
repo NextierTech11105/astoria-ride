@@ -6,11 +6,14 @@ import {buildWorld,PLAT} from "./world.js";
 import {loadCast,Person} from "./people.js";
 import {STOPS,DIST,CRIME,CRIME_NOTE,danger,crowd,hopSegs,ADS,ROLES,SPOTS,MISSIONS,ending,gameOver} from "./data.js";
 import {Sound} from "./audio.js";
+import {openSave,clockText,nextEvening,nightAt,EVENING,LINE_MIN,LATE_MIN} from "./state.js";
 
 const $=id=>document.getElementById(id);
 const Q=new URLSearchParams(location.search),AUTO=Q.has("auto");
 const R=Math.random,pick=a=>a[(R()*a.length)|0];
-const LAST=STOPS.length-1,SAVE="astoria-ride-3d-v1";
+const LAST=STOPS.length-1;
+let store=null;try{store=localStorage;}catch{}
+const saved=openSave(store);
 const canvas=$("c");
 
 // ---------- renderer and scene ----------
@@ -49,6 +52,7 @@ const G={phase:"load",role:"commuter",stop:0,start:0,t:0,T:20,D:300,dist:0,speed
   ev:null,mis:null,misNext:null,calm:1,swapped:false,said:false,time:0,paused:false,skinned:-1,first:true,over:false,
   act:null,seatHint:null,holdT:0,holdId:"",choice:null,tick:0,heatStop:0};
 let S={health:100,cash:15,heat:0,rep:0,items:new Set(),done:[],late:0,jobs:0};
+let from={cash:0,minutes:EVENING,stop:0,late:0};   // the wallet and the clock at the last checkpoint
 let cast=null,rid=0,locked=false;
 const P={x:0,z:1.4,yaw:-1.15,pitch:-.02,eye:1.62,seat:null,zone:"train",bob:0,phone:false,shake:0,moving:0,stun:0};
 const sound=new Sound();
@@ -112,10 +116,10 @@ function hudStop(){
   [...$("line").children].forEach((e,k)=>{e.className=k<G.stop?"done":k===G.stop?"now":"";if(k>=G.stop&&jobAt(k)>=0) e.classList.add("job");});
   phoneFill();
 }
+const rideMinutes=(stop=G.stop+(G.phase==="ride"?G.dist/G.D:0))=>from.minutes+(stop-from.stop)/LAST*LINE_MIN+(S.late-from.late)*LATE_MIN;
 let clockTxt="";
 function hudClock(){
-  const prog=(G.stop+(G.phase==="ride"?G.dist/G.D:0))/LAST,m=Math.round(17*60+38+prog*74+S.late*6),h=((m/60)|0)%24;
-  const txt=`${((h+11)%12)+1}:${String(m%60).padStart(2,"0")} ${h>=12?"PM":"AM"}`;
+  const txt=clockText(Math.round(rideMinutes()));
   if(txt!==clockTxt){clockTxt=txt;$("clock").textContent=txt;}
 }
 function phoneFill(){
@@ -821,7 +825,7 @@ function phases(dt){
 function win(){
   if(G.over||!playing()) return;
   G.phase="end";const [t,x]=ending(G.role,S);
-  try{localStorage.removeItem(SAVE);}catch{}
+  checkpoint(null);
   sound.good();showEnd(t,x,false);
 }
 function lose(why){
@@ -840,14 +844,24 @@ function showEnd(title,text,lost){
   $("retryBtn").onclick=()=>{sound.start();if(sv){sv.S.health=Math.max(sv.S.health,45);sv.S.heat=Math.min(sv.S.heat,3);newGame(sv.role,sv.stop,sv);}else newGame(G.role,G.start);};
   $("end").classList.remove("hide");$("phone").classList.remove("open");P.phone=false;
 }
-function save(){try{localStorage.setItem(SAVE,JSON.stringify({role:G.role,stop:G.stop,start:G.start,S:{...S,items:[...S.items]}}));}catch{}}
-function loadSave(){try{const s=JSON.parse(localStorage.getItem(SAVE));return s&&ROLES[s.role]&&s.stop<LAST&&s.S?s:null;}catch{return null;}}
+// Cash and time count from one stop to the next. Lose, or close the page between stops, and both go back to the last stop.
+function checkpoint(ride){
+  const at=rideMinutes(G.stop),earned=S.cash-from.cash,w=saved.update(w=>{w.cash+=earned;w.minutes=Math.max(w.minutes,at);w.ride=ride;});
+  S.cash=w.cash;from={cash:w.cash,minutes:w.minutes,stop:G.stop,late:S.late};
+}
+function save(){const {cash,...rest}=S;checkpoint({role:G.role,stop:G.stop,start:G.start,S:{...rest,items:[...S.items]}});}
+function loadSave(){const w=saved.read(),r=w.ride;return r&&ROLES[r.role]&&r.stop<LAST?{...r,S:{...r.S,cash:w.cash}}:null;}
+// The browser can bring this page back from memory with an old wallet. Start from the save instead.
+addEventListener("pageshow",e=>{if(e.persisted) location.reload();});
 
 function newGame(role,stop,sv){
   timers.length=0;
   Object.assign(G,{role,start:sv?sv.start:stop,stop,over:false,ev:null,calm:1,first:true,paused:false,mis:null,misNext:null,heatStop:stop,act:null,skinned:-1,speed:0,tspeed:0});
   closeAsk();
   S=sv?{...sv.S,items:new Set(sv.S.items),done:sv.S.done.slice()}:{health:100,cash:ROLES[role].cash,heat:0,rep:0,items:new Set(),done:[],late:0,jobs:0};
+  const w=saved.read();
+  if(!sv) S.cash=Math.max(w.cash,S.cash);   // your own money, or the rider's pocket money if that is more
+  from={cash:w.cash,minutes:sv?w.minutes:nextEvening(w.minutes,EVENING+stop/LAST*LINE_MIN),stop,late:S.late};
   const lateFloat=!sv&&role==="commuter"&&srcStop("cash float")>=0&&srcStop("cash float")<stop;
   if(lateFloat) S.items.add("cash float");
   for(const r of riders.slice()) drop(r);
@@ -898,8 +912,7 @@ function buildMenu(){
 
 // ---------- per frame ----------
 function env(dt){
-  const prog=(G.stop+(G.phase==="ride"?G.dist/G.D:0))/LAST;
-  G.night=Math.round(clamp(.08+prog*1.15,0,1)*40)/40;
+  G.night=Math.round(nightAt(rideMinutes())*40)/40;
   const info=world.update(G.dist,G.night);
   platRoot.position.z=world.station.position.z;
   G.out+=((info.outside?1:0)-G.out)*Math.min(1,dt*2.5);

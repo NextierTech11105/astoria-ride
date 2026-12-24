@@ -51,11 +51,11 @@ test("track grades stay rideable",()=>{
   for(const track of TRACKS) for(let s=0;s<track.length;s+=20) assert.ok(Math.abs(spot(track,s+20)[1]-spot(track,s)[1])<4.5,`${track.r} at ${s}`);
 });
 test("still fits the first-person ride: same save, stops and cast",()=>{
-  // index.html and city.html hand one rider back and forth. If this fails, bring RIDE_SAVE, N_STOPS or LEADS in open.js into line.
+  // index.html and city.html hand one rider back and forth. If this fails, bring N_STOPS or LEADS in open.js into line.
   const city=read("open.js"), main=read("../game/main.js"), data=read("../game/data.js"), cast=JSON.parse(read("../assets/cast.json"));
-  const save=city.match(/RIDE_SAVE="([^"]+)"/)[1], mine=JSON.parse(city.match(/N_STOPS=(\[[^\]]+\])/)[1]), leads=Object.fromEntries([...city.match(/LEADS=\{([^}]+)\}/)[1].matchAll(/(\w+):"(\w+)"/g)].map(m=>[m[1],m[2]]));
-  assert.ok(main.includes(`SAVE="${save}"`),"the ride saves under another name");
-  assert.match(main,/JSON\.stringify\(\{role:G\.role,stop:G\.stop,start:G\.start,S:/,"the ride's save has another shape");
+  const mine=JSON.parse(city.match(/N_STOPS=(\[[^\]]+\])/)[1]), leads=Object.fromEntries([...city.match(/LEADS=\{([^}]+)\}/)[1].matchAll(/(\w+):"(\w+)"/g)].map(m=>[m[1],m[2]]));
+  for(const [name,text] of [["game/main.js",main],["open/open.js",city],["open/gta.js",read("gta.js")]]) assert.doesNotMatch(text,/astoria-ride-3d-v1|astoria-ride:cash|astoria-ride:world/,name+" goes around game/state.js to a save");
+  assert.match(main,/from "\.\/state\.js"/); assert.match(read("../city.html"),/game\/state\.js\?fresh/);
   const from=data.indexOf("STOPS=["), theirs=[...data.slice(from,data.indexOf("\n];",from)).matchAll(/\bid:"(\w+)[NS]"/g)].map(m=>m[1]);
   assert.deepEqual(mine,theirs,"the ride's stops changed");
   for(const id of mine) assert.ok(STATIONS[id],"no such station in the city: "+id);
@@ -68,4 +68,55 @@ test("the city's scripts share one scope without a name clash",()=>{
   const page=read("../city.html"), files=fs.readdirSync(__dirname).filter(f=>f.endsWith(".js") && f!=="check.js");
   for(const f of files) assert.ok(page.includes(f.replace(/\.js$/,"")),f+" is not loaded by city.html");
   assert.doesNotThrow(()=>new vm.Script(files.map(read).join("\n;\n")));
+});
+
+// ---------- One save, one wallet, one clock (game/state.js) ----------
+const state=import("data:text/javascript,"+encodeURIComponent(fs.existsSync(path.join(__dirname,"../game/state.js"))?read("../game/state.js"):"export const openSave=()=>{ throw new Error('game/state.js is missing'); };"));
+const shelf=(start={})=>{ const kept=new Map(Object.entries(start).map(([k,v])=>[k,typeof v==="string"?v:JSON.stringify(v)])); return {kept,getItem:k=>kept.has(k)?kept.get(k):null,setItem:(k,v)=>void kept.set(k,String(v))}; };
+const WORLD="astoria-ride:world-v1", RIDE="astoria-ride-3d-v1", CASH="astoria-ride:cash";
+const oldRide={role:"hustler",stop:7,start:2,S:{health:62,cash:85,heat:2,rep:3,items:["package"],done:[8,9],late:1,jobs:2}};
+
+test("a new player starts at 5:38 PM with nothing saved",async()=>{
+  const {openSave,clockText}=await state, w=openSave(shelf()).read();
+  assert.equal(w.cash,0); assert.equal(w.ride,null); assert.equal(clockText(w.minutes),"5:38 PM");
+});
+test("both old wallets are added together, once",async()=>{
+  const {openSave}=await state, s=shelf({[RIDE]:oldRide,[CASH]:"240"});
+  assert.equal(openSave(s).read().cash,325); assert.equal(openSave(s).read().cash,325);
+  openSave(s).update(w=>{ w.cash-=300; }); assert.equal(openSave(s).read().cash,25,"the old wallets came back");
+  assert.equal(s.kept.get(CASH),"240"); assert.equal(s.kept.get(RIDE),JSON.stringify(oldRide),"an old save was changed");
+});
+test("an old ride keeps its stop, health, bag and jobs",async()=>{
+  const {openSave,clockText}=await state, {ride}=openSave(shelf({[RIDE]:oldRide})).read(), {cash,...rest}=oldRide.S;
+  assert.equal(clockText(openSave(shelf({[RIDE]:oldRide})).read().minutes),"6:03 PM");
+  assert.deepEqual(ride,{role:"hustler",stop:7,start:2,S:rest},"cash belongs to the wallet, not the ride");
+});
+test("only the city wallet, or only the ride, imports too",async()=>{
+  const {openSave}=await state;
+  assert.equal(openSave(shelf({[CASH]:"90"})).read().cash,90); assert.equal(openSave(shelf({[RIDE]:oldRide})).read().cash,85);
+});
+test("a damaged save falls back to the old ones and is kept aside",async()=>{
+  const {openSave}=await state, s=shelf({[WORLD]:"{oops",[CASH]:"40"});
+  assert.equal(openSave(s).read().cash,40); assert.equal(s.kept.get(WORLD+":damaged"),"{oops");
+  for(const bad of ["null","7","[]",'{"cash":"lots","minutes":null,"ride":{"role":4}}']){ const w=openSave(shelf({[WORLD]:bad})).read(); assert.equal(w.cash,0); assert.equal(w.ride,null); assert.equal(w.minutes,1058); }
+  for(const bad of ["{",'{"S":5}',"null"]) assert.equal(openSave(shelf({[RIDE]:bad,[CASH]:"-9"})).read().cash,0);
+});
+test("two open tabs never overwrite each other's money",async()=>{
+  const {openSave}=await state, s=shelf(), a=openSave(s), b=openSave(s);
+  a.read(); b.read(); a.update(w=>{ w.cash+=50; }); b.update(w=>{ w.cash+=20; }); assert.equal(a.read().cash,70);
+  assert.equal(a.update(w=>{ w.cash-=500; }).cash,0,"the wallet went below zero");
+});
+test("the game still runs when the browser refuses to save",async()=>{
+  const {openSave}=await state, no=()=>{ throw new Error("blocked"); };
+  for(const s of [{getItem:no,setItem:no},null]){ const save=openSave(s); save.update(w=>{ w.cash+=30; }); assert.equal(save.read().cash,30); }
+});
+test("the clock turns day, sunset and night, and only runs forward",async()=>{
+  const {lookAt,skipAhead,nextEvening,nightAt,clockText}=await state, at=(h,m=0)=>h*60+m;
+  assert.deepEqual([at(9),at(16,59),at(17),at(17,38),at(19,30),at(23),at(3),at(6),at(24+9)].map(lookAt),[2,2,0,0,1,1,1,0,2]);
+  for(let m=0;m<2880;m+=7){ const next=skipAhead(m); assert.ok(next>m && next<m+1440); assert.notEqual(lookAt(next),lookAt(m)); }
+  assert.equal(nextEvening(1058,1058),1058); assert.equal(nextEvening(1059,1058),1058+1440);
+  assert.equal(clockText(0),"12:00 AM"); assert.equal(clockText(at(12,5)),"12:05 PM");
+  // The ride's evening looks as it always did: 5:38 PM at Ditmars, full night three quarters of the way down.
+  for(let p=0;p<=1;p+=.05) assert.ok(Math.abs(nightAt(1058+p*74)-Math.min(1,.08+p*1.15))<1e-9);
+  assert.equal(nightAt(at(12)),0); assert.equal(nightAt(at(2)),1);
 });

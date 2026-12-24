@@ -66,14 +66,27 @@ const serve=()=>new Promise(done=>{
   });
   check("the subway shakes the police",ride.hot>0 && ride.cold===0,`${ride.hot} stars to ${ride.cold}`); check("rides a real train one stop",ride.on==="ride" && ride.moved && ride.off==="station"); await shot("platform"); await smooth("the platform");
 
+  const look=await page.evaluate(()=>{ const c=__city, seen=[], from=c.minutes; c.step(10); const ran=c.minutes-from; for(let i=0;i<3;i++){ document.getElementById("timeBtn").click(); c.draw(); seen.push(document.getElementById("timeBtn").textContent); } return {ran,seen}; });
+  check("the clock runs, and the time button skips day, sunset and night",Math.abs(look.ran-10)<.5 && ["8:00 PM","9:00 AM","5:38 PM"].every(t=>look.seen.includes(t)),look.seen.join(", "));
+  const kept=await page.evaluate(()=>({cash:__city.G.cash,minutes:SaveGame.read().minutes}));
+
   const docked=await (await page.request.get(base+"index.html")).text();
   if(!/id="cityLink"/.test(docked)) console.log("SKIP  stairs between the ride and the city: open/dock.patch is not applied yet");
   else{
     await page.goto(base+"index.html?auto&role=hustler&stop=2"); await page.waitForFunction(()=>window.__game && __game.G.phase==="dwell",null,{timeout:180000});
+    const aboard=await page.evaluate(()=>({cash:__game.S.cash,clock:document.getElementById("clock").textContent,minutes:JSON.parse(localStorage.getItem("astoria-ride:world-v1")).minutes}));
+    check("street money and time come along on the train",kept.cash>5 && aboard.cash===kept.cash && aboard.minutes>=kept.minutes,`$${kept.cash} on the street, $${aboard.cash} aboard at ${aboard.clock}`);
+    await page.evaluate(()=>{ __game.S.cash+=7; });
     await page.evaluate(()=>{ __game.G.dwell=90; __game.tp(5.25,-26.2,0); }); await page.waitForFunction(()=>__game.G.act?.id==="street",null,{timeout:60000}); await page.keyboard.down("e");
     await page.waitForURL(/city\.html\?stop=R04/,{timeout:60000}); check("the platform stairs lead to the street",true);
     await page.waitForFunction(()=>window.__city && __city.people>=2,null,{timeout:120000}); await page.evaluate(async()=>{ __city.hold(true); await __city.load(); }); await page.waitForFunction(()=>!document.getElementById("start").disabled,null,{timeout:60000}); await page.click("#start");
     await page.evaluate(async()=>{ for(let i=0;i<14;i++){ await __city.load(4000); await new Promise(done=>setTimeout(done,120)); } __city.step(1); }); check("and out at 30 Av",await page.evaluate(()=>__city.mode==="walk" && Math.hypot(__city.P.x-__city.STATIONS.R04.x,__city.P.z-__city.STATIONS.R04.z)<90)); await shot("30av");
+    const back=await page.evaluate(()=>({cash:__city.G.cash,minutes:__city.minutes})); check("train money and time come back to the street",back.cash===kept.cash+7 && back.minutes>=aboard.minutes,`$${back.cash}`);
+    // Someone who last played before the two saves became one.
+    await page.goto(base+"manifest.webmanifest"); await page.evaluate(()=>{ localStorage.clear(); localStorage.setItem("astoria-ride:cash","240"); localStorage.setItem("astoria-ride-3d-v1",JSON.stringify({role:"hustler",stop:7,start:2,S:{health:62,cash:85,heat:2,rep:3,items:["package"],done:[8,9],late:1,jobs:2}})); });
+    await page.goto(base+"index.html"); await page.waitForFunction(()=>window.__game?.G.phase==="menu",null,{timeout:180000}); const keep=await page.textContent("#contBtn"); await page.evaluate(()=>document.getElementById("contBtn").click());
+    const moved=await page.evaluate(()=>({...__game.S,items:[...__game.S.items],stop:__game.G.stop,clock:document.getElementById("clock").textContent,again:JSON.parse(localStorage.getItem("astoria-ride:world-v1")).cash}));
+    check("an old player keeps the ride and both wallets",moved.cash===325 && moved.again===325 && moved.stop===7 && moved.health===62 && moved.items[0]==="package",`${keep}, $${moved.cash}`);
   }
   check("no errors in the console",!errors.length,errors.slice(0,3).join(" | "));
   await browser.close(); console.log(failed?`${failed} FAILED`:"ALL PASSED"); process.exit(failed?1:0);
