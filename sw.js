@@ -30,8 +30,8 @@ self.addEventListener("fetch",e=>{
   const page=r.mode==="navigate";
   if(page){
     if(!(u.pathname.endsWith("/")||u.pathname.endsWith("/index.html"))) return;   // only the game page is kept for offline
-    e.respondWith(fetch(r).then(res=>{if(res.ok){const copy=res.clone();caches.open(CACHE).then(c=>c.put("index.html",copy));}return res;})
-      .catch(()=>caches.match("index.html")));
+    // The page is answered from the same build as its scripts. A newer build installs behind it and the page reloads into it.
+    e.respondWith(caches.open(CACHE).then(c=>c.match("index.html")).then(m=>m||fetch(r)).catch(()=>caches.match("index.html")));
     return;
   }
   e.respondWith(caches.match(r,{ignoreSearch:true}).then(m=>m||fetch(r).then(res=>{

@@ -293,7 +293,12 @@ body.touch #phone{top:10px;bottom:10px;right:calc(10px + env(safe-area-inset-rig
 <script>
 // Install as an app: keep the game files on the phone so it opens without a signal. Not used inside the Android or iOS app.
 if("serviceWorker" in navigator && /^https?:$/.test(location.protocol) && !window.Capacitor && location.hostname!=="localhost"){
-  addEventListener("load",()=>{navigator.serviceWorker.register("sw.js").catch(()=>{});});
+  addEventListener("load",()=>{
+    const sw=navigator.serviceWorker,had=!!sw.controller;
+    sw.register("sw.js").catch(()=>{});
+    // A newer build took over while the menu was still up: load it now, so the page and the game are one build. Never mid-ride.
+    sw.addEventListener("controllerchange",()=>{const g=window.__game;if(had&&(!g||["load","menu"].includes(g.G.phase))) location.reload();});
+  });
 }
 </script>
 <script type="module" src="game/main.js"></script>
